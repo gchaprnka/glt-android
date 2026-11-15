@@ -8,6 +8,7 @@ import com.greglocaltime.glt.data.SettingsRepository
 import com.greglocaltime.glt.location.Coordinates
 import com.greglocaltime.glt.testing.FakeLocationProvider
 import com.greglocaltime.glt.testing.InMemoryPreferencesDataStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -34,8 +35,11 @@ class GltViewModelTest {
 
     private fun newViewModel() = GltViewModel(repository, location, clock = { now }, dayCheckIntervalMillis = 30_000)
     private fun settings(): GltSettings = runBlocking { repository.settings.first() }
-    private fun offset(lat: Double, lon: Double, prev: Double?) =
-        GltCalculator().offsetMinutes(now, lat, lon, prev)
+    private fun offset(lat: Double, lon: Double, prev: Double?, target: Int = 20 * 60) =
+        GltCalculator(targetSunsetMinutes = target.toDouble()).offsetMinutes(now, lat, lon, prev)
+    private fun saveTodayOffset(value: Double) = runBlocking {
+        repository.saveOffset(repository.settings.first(), DailyOffset(value, GltCalculator.epochDayOf(now)))
+    }
 
     @Test
     fun computesAndPersistsOffsetForToday() {
@@ -125,6 +129,79 @@ class GltViewModelTest {
         vm.refreshLocation(userInitiated = true)
         assertEquals(LocationStatus.UNAVAILABLE, vm.uiState.value.locationStatus)
         assertEquals(LocationSource.DEFAULT, settings().locationSource)
+    }
+
+    @Test
+    fun manualLocationSetsSourceAndRecomputesSameDay() {
+        saveTodayOffset(1234.0)
+        val vm = newViewModel()
+        vm.setManualLocation(38.90, -77.04)
+
+        val s = settings()
+        assertEquals(LocationSource.MANUAL, s.locationSource)
+        assertEquals(38.90, s.latitude, 0.0)
+        assertEquals(GltCalculator.epochDayOf(now), s.offsetUtcEpochDay)
+        assertEquals(offset(38.90, -77.04, 1234.0), s.offsetMinutes!!, 0.0)
+    }
+
+    @Test
+    fun manualLocationWinsOverInFlightGpsLookup() {
+        val vm = newViewModel()
+        val gps = CompletableDeferred<Coordinates?>()
+        location.pending = gps
+        vm.refreshLocation(userInitiated = true)
+        assertEquals(LocationStatus.LOCATING, vm.uiState.value.locationStatus)
+
+        vm.setManualLocation(51.51, -0.13)
+        gps.complete(Coordinates(-33.87, 151.21))
+
+        val s = settings()
+        assertEquals(LocationSource.MANUAL, s.locationSource)
+        assertEquals(51.51, s.latitude, 0.0)
+        assertEquals(LocationStatus.IDLE, vm.uiState.value.locationStatus)
+    }
+
+    @Test
+    fun sameCoordinatesOnlyChangeSource() {
+        saveTodayOffset(1234.0)
+        newViewModel().setManualLocation(GltSettings.DEFAULT_LATITUDE, GltSettings.DEFAULT_LONGITUDE)
+        val s = settings()
+        assertEquals(LocationSource.MANUAL, s.locationSource)
+        assertEquals(1234.0, s.offsetMinutes!!, 0.0)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun manualLocationRejectsOutOfRange() {
+        newViewModel().setManualLocation(91.0, 0.0)
+    }
+
+    @Test
+    fun targetChangeRecomputesSameDayAnchoredOnPrevious() {
+        saveTodayOffset(1234.0)
+        val vm = newViewModel()
+        vm.setTargetSunsetMinutes(19 * 60)
+
+        val s = settings()
+        assertEquals(19 * 60, s.targetSunsetMinutes)
+        assertEquals(GltCalculator.epochDayOf(now), s.offsetUtcEpochDay)
+        assertEquals(offset(39.29, -76.61, 1234.0, target = 19 * 60), s.offsetMinutes!!, 0.0)
+    }
+
+    @Test
+    fun unchangedTargetKeepsTodaysOffset() {
+        saveTodayOffset(1234.0)
+        newViewModel().setTargetSunsetMinutes(20 * 60)
+        assertEquals(1234.0, settings().offsetMinutes!!, 0.0)
+    }
+
+    @Test
+    fun clockFormatPersistsWithoutRecompute() {
+        saveTodayOffset(1234.0)
+        val vm = newViewModel()
+        assertEquals(null, settings().use24HourClock)
+        vm.setUse24HourClock(true)
+        assertEquals(true, vm.uiState.value.settings.use24HourClock)
+        assertEquals(1234.0, settings().offsetMinutes!!, 0.0)
     }
 
     @Test

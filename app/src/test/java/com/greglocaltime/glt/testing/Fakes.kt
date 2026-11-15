@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import com.greglocaltime.glt.location.Coordinates
 import com.greglocaltime.glt.location.LocationProvider
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -26,10 +27,13 @@ class FakeLocationProvider(
     var requests = 0
         private set
 
+    /** When set, lookups suspend until it completes (to test in-flight lookups). */
+    var pending: CompletableDeferred<Coordinates?>? = null
+
     override fun hasPermission() = permission
 
     override suspend fun currentLocation(): Coordinates? {
         requests++
-        return location
+        return pending?.await() ?: location
     }
 }

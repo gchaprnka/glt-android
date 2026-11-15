@@ -13,4 +13,17 @@
     <string name="location_status_updated">Using your current location.</string>
     <string name="location_status_unavailable">Location unavailable — using the saved location.</string>
     <string name="location_status_denied">Location permission denied — using the saved location.</string>
+    <string name="settings_open">Settings</string>
+    <string name="settings_title">Location &amp; settings</string>
+    <string name="latitude">Latitude</string>
+    <string name="longitude">Longitude (west negative)</string>
+    <string name="latitude_error">Enter a number from -90 to 90</string>
+    <string name="longitude_error">Enter a number from -180 to 180</string>
+    <string name="apply_coordinates">Use these coordinates</string>
+    <string name="sunset_target">Sunset target</string>
+    <string name="clock_format">Clock format</string>
+    <string name="clock_12_hour">12-hour</string>
+    <string name="clock_24_hour">24-hour</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
 </resources>

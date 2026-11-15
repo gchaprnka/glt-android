@@ -1,0 +1,203 @@
+package com.greglocaltime.glt.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDialog
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.greglocaltime.glt.R
+import com.greglocaltime.glt.data.GltSettings
+
+/** The web app's "Location & settings" panel, as a bottom sheet. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SettingsSheet(
+    settings: GltSettings,
+    use24Hour: Boolean,
+    locationStatus: LocationStatus,
+    onDismiss: () -> Unit,
+    onManualLocation: (latitude: Double, longitude: Double) -> Unit,
+    onUseMyLocation: () -> Unit,
+    onTargetSunsetMinutes: (Int) -> Unit,
+    onUse24HourClock: (Boolean) -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 24.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleLarge)
+
+            CoordinatesEditor(settings, onManualLocation)
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(
+                    onClick = onUseMyLocation,
+                    enabled = locationStatus != LocationStatus.LOCATING,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.use_my_location)) }
+                locationStatus.messageRes()?.let {
+                    Text(stringResource(it), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
+            SunsetTargetRow(settings.targetSunsetMinutes, use24Hour, onTargetSunsetMinutes)
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.clock_format), style = MaterialTheme.typography.labelLarge)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf(false to R.string.clock_12_hour, true to R.string.clock_24_hour)
+                        .forEachIndexed { index, (value, label) ->
+                            SegmentedButton(
+                                selected = use24Hour == value,
+                                onClick = { onUse24HourClock(value) },
+                                shape = SegmentedButtonDefaults.itemShape(index, 2),
+                            ) { Text(stringResource(label)) }
+                        }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoordinatesEditor(
+    settings: GltSettings,
+    onManualLocation: (latitude: Double, longitude: Double) -> Unit,
+) {
+    // Reset the fields whenever the saved location changes (e.g. a GPS fix arrives).
+    val savedLat = formatCoordinateInput(settings.latitude)
+    val savedLon = formatCoordinateInput(settings.longitude)
+    var latText by rememberSaveable(savedLat) { mutableStateOf(savedLat) }
+    var lonText by rememberSaveable(savedLon) { mutableStateOf(savedLon) }
+    val lat = parseLatitude(latText)
+    val lon = parseLongitude(lonText)
+    val changed = latText != savedLat || lonText != savedLon
+    val canApply = lat != null && lon != null && changed
+    val focusManager = LocalFocusManager.current
+    val apply = {
+        if (lat != null && lon != null) {
+            onManualLocation(lat, lon)
+            focusManager.clearFocus()
+        }
+    }
+    val numberKeyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next)
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = latText,
+            onValueChange = { latText = it },
+            label = { Text(stringResource(R.string.latitude)) },
+            isError = lat == null,
+            supportingText = if (lat == null) {
+                { Text(stringResource(R.string.latitude_error)) }
+            } else null,
+            singleLine = true,
+            keyboardOptions = numberKeyboard,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = lonText,
+            onValueChange = { lonText = it },
+            label = { Text(stringResource(R.string.longitude)) },
+            isError = lon == null,
+            supportingText = if (lon == null) {
+                { Text(stringResource(R.string.longitude_error)) }
+            } else null,
+            singleLine = true,
+            keyboardOptions = numberKeyboard.copy(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (canApply) apply() }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(onClick = apply, enabled = canApply, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.apply_coordinates))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SunsetTargetRow(
+    targetMinutes: Int,
+    use24Hour: Boolean,
+    onTargetSunsetMinutes: (Int) -> Unit,
+) {
+    var showPicker by rememberSaveable { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.sunset_target), style = MaterialTheme.typography.labelLarge)
+        FilledTonalButton(onClick = { showPicker = true }) {
+            Text(formatMinutesOfDay(targetMinutes, use24Hour))
+        }
+    }
+    if (showPicker) {
+        val pickerState = rememberTimePickerState(
+            initialHour = targetMinutes / 60,
+            initialMinute = targetMinutes % 60,
+            is24Hour = use24Hour,
+        )
+        TimePickerDialog(
+            onDismissRequest = { showPicker = false },
+            title = { Text(stringResource(R.string.sunset_target)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showPicker = false
+                    onTargetSunsetMinutes(pickerState.hour * 60 + pickerState.minute)
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPicker = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        ) {
+            TimePicker(state = pickerState)
+        }
+    }
+}
+
+internal fun LocationStatus.messageRes(): Int? = when (this) {
+    LocationStatus.IDLE -> null
+    LocationStatus.LOCATING -> R.string.location_status_locating
+    LocationStatus.UPDATED -> R.string.location_status_updated
+    LocationStatus.UNAVAILABLE -> R.string.location_status_unavailable
+    LocationStatus.PERMISSION_DENIED -> R.string.location_status_denied
+}

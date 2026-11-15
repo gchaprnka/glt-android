@@ -90,6 +90,23 @@ class GltViewModel(
         }
     }
 
+    /** Manually entered coordinates; cancels any GPS lookup in progress so it can't overwrite them. */
+    fun setManualLocation(latitude: Double, longitude: Double) {
+        require(GltSettings.isValidLatitude(latitude) && GltSettings.isValidLongitude(longitude))
+        locationJob?.cancel()
+        locationStatus.value = LocationStatus.IDLE
+        viewModelScope.launch { repository.setLocation(latitude, longitude, LocationSource.MANUAL) }
+    }
+
+    fun setTargetSunsetMinutes(minutes: Int) {
+        require(minutes in 0 until GltSettings.MINUTES_PER_DAY)
+        viewModelScope.launch { repository.setTargetSunsetMinutes(minutes) }
+    }
+
+    fun setUse24HourClock(use24Hour: Boolean) {
+        viewModelScope.launch { repository.setUse24HourClock(use24Hour) }
+    }
+
     fun onPermissionResult(granted: Boolean, userInitiated: Boolean) {
         if (granted) refreshLocation(userInitiated)
         else locationStatus.value = LocationStatus.PERMISSION_DENIED

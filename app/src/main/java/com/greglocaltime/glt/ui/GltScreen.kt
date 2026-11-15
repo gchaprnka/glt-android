@@ -1,13 +1,17 @@
 package com.greglocaltime.glt.ui
 
 import android.Manifest
+import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +24,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
@@ -31,19 +37,15 @@ import com.greglocaltime.glt.data.GltSettings
 import com.greglocaltime.glt.data.LocationSource
 import com.greglocaltime.glt.ui.theme.GregLocalTimeTheme
 import kotlinx.coroutines.delay
-import java.time.Instant
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlin.math.abs
 
-/** Minimal GLT screen: wires location + offset. The full clock UI comes later. */
+/** Minimal GLT screen: wires location, offset and settings. The full clock UI comes later. */
 @Composable
 fun GltScreen(
     modifier: Modifier = Modifier,
     viewModel: GltViewModel = viewModel(factory = GltViewModel.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val use24Hour = state.settings.use24HourClock ?: DateFormat.is24HourFormat(LocalContext.current)
 
     var permissionRequestUserInitiated by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -63,24 +65,41 @@ fun GltScreen(
         }
     }
 
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+
     GltContent(
         state = state,
-        onUseMyLocation = {
-            if (viewModel.hasLocationPermission()) {
-                viewModel.refreshLocation(userInitiated = true)
-            } else {
-                permissionRequestUserInitiated = true
-                permissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-            }
-        },
+        use24Hour = use24Hour,
+        onOpenSettings = { showSettings = true },
         modifier = modifier,
     )
+
+    if (showSettings) {
+        SettingsSheet(
+            settings = state.settings,
+            use24Hour = use24Hour,
+            locationStatus = state.locationStatus,
+            onDismiss = { showSettings = false },
+            onManualLocation = viewModel::setManualLocation,
+            onUseMyLocation = {
+                if (viewModel.hasLocationPermission()) {
+                    viewModel.refreshLocation(userInitiated = true)
+                } else {
+                    permissionRequestUserInitiated = true
+                    permissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                }
+            },
+            onTargetSunsetMinutes = viewModel::setTargetSunsetMinutes,
+            onUse24HourClock = viewModel::setUse24HourClock,
+        )
+    }
 }
 
 @Composable
 private fun GltContent(
     state: GltUiState,
-    onUseMyLocation: () -> Unit,
+    use24Hour: Boolean,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val nowMillis by produceState(System.currentTimeMillis()) {
@@ -92,76 +111,63 @@ private fun GltContent(
     val settings = state.settings
     val offset = state.offsetMinutes
 
-    Column(
-        modifier = modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = stringResource(R.string.glt_headline, formatMinutesOfDay(settings.targetSunsetMinutes)),
-            style = MaterialTheme.typography.labelLarge,
-        )
-        Text(
-            text = offset?.let { formatGltTime(nowMillis, it) }
-                ?: stringResource(R.string.glt_time_placeholder),
-            style = MaterialTheme.typography.displayLarge,
-            fontFamily = FontFamily.Monospace,
-        )
-        if (offset != null) {
-            Text(
-                text = stringResource(R.string.glt_offset_label) + "  " +
-                    stringResource(R.string.glt_offset_value, offset / 60),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+    Box(modifier = modifier.fillMaxSize()) {
+        IconButton(onClick = onOpenSettings, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+            Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings_open))
         }
-        Text(
-            text = stringResource(
-                R.string.location_line,
-                formatCoordinates(settings.latitude, settings.longitude),
-                stringResource(settings.locationSource.labelRes()),
-            ),
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Button(
-            onClick = onUseMyLocation,
-            enabled = state.locationStatus != LocationStatus.LOCATING,
-        ) { Text(stringResource(R.string.use_my_location)) }
-        state.locationStatus.messageRes()?.let {
-            Text(stringResource(it), style = MaterialTheme.typography.bodySmall)
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.glt_headline,
+                    formatMinutesOfDay(settings.targetSunsetMinutes, use24Hour),
+                ),
+                style = MaterialTheme.typography.labelLarge,
+            )
+            val clock = offset?.let { formatGltTime(nowMillis, it, use24Hour) }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = clock?.time ?: stringResource(R.string.glt_time_placeholder),
+                    style = MaterialTheme.typography.displayLarge,
+                    fontFamily = FontFamily.Monospace,
+                )
+                clock?.meridiem?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
+                    )
+                }
+            }
+            if (offset != null) {
+                Text(
+                    text = stringResource(R.string.glt_offset_label) + "  " +
+                        stringResource(R.string.glt_offset_value, offset / 60),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            Text(
+                text = stringResource(
+                    R.string.location_line,
+                    formatCoordinates(settings.latitude, settings.longitude),
+                    stringResource(settings.locationSource.labelRes()),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            state.locationStatus.messageRes()?.let {
+                Text(stringResource(it), style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }
-
-private val GLT_TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT)
-
-/** GLT wall-clock time: UTC shifted by the offset (same as the web app). */
-internal fun formatGltTime(nowMillis: Long, offsetMinutes: Double): String =
-    Instant.ofEpochMilli(nowMillis + (offsetMinutes * 60_000).toLong())
-        .atOffset(ZoneOffset.UTC)
-        .format(GLT_TIME_FORMAT)
-
-private fun formatMinutesOfDay(minutes: Int): String =
-    String.format(Locale.ROOT, "%02d:%02d", minutes / 60, minutes % 60)
-
-private fun formatCoordinates(lat: Double, lon: Double): String =
-    String.format(
-        Locale.ROOT, "%.2f°%s, %.2f°%s",
-        abs(lat), if (lat >= 0) "N" else "S",
-        abs(lon), if (lon >= 0) "E" else "W",
-    )
 
 private fun LocationSource.labelRes(): Int = when (this) {
     LocationSource.DEFAULT -> R.string.location_source_default
     LocationSource.GPS -> R.string.location_source_gps
     LocationSource.MANUAL -> R.string.location_source_manual
-}
-
-private fun LocationStatus.messageRes(): Int? = when (this) {
-    LocationStatus.IDLE -> null
-    LocationStatus.LOCATING -> R.string.location_status_locating
-    LocationStatus.UPDATED -> R.string.location_status_updated
-    LocationStatus.UNAVAILABLE -> R.string.location_status_unavailable
-    LocationStatus.PERMISSION_DENIED -> R.string.location_status_denied
 }
 
 @Preview(showBackground = true)
@@ -170,7 +176,8 @@ private fun GltContentPreview() {
     GregLocalTimeTheme {
         GltContent(
             state = GltUiState(settings = GltSettings(offsetMinutes = -113.28, offsetUtcEpochDay = 0)),
-            onUseMyLocation = {},
+            use24Hour = false,
+            onOpenSettings = {},
         )
     }
 }

@@ -8,14 +8,17 @@ This repo is the Android app. The website at `~/Documents/GitHub/Greg-local-time
 
 ## Current state
 
-- Branch `main` at `6eb877d`, pushed to `origin/main` (github.com/gchaprnka/glt-android).
+- Branch `main` at `764df1c`. `origin/main` is at `6eb877d`, so the settings commit is not pushed
+  (pushing works from Android Studio, not from the agent's shell).
 - Repo lives at `~/Developer/glt-android` (moved out of iCloud-synced `~/Documents`).
-- 43 unit tests pass; debug APK builds and runs on the `Medium_Phone_API_37.0` emulator.
-- The clock UI is still a **bare-bones placeholder**, not the real design.
-- **Settings (uncommitted, 2026-11-15):** gear button → bottom sheet with manual lat/lon,
-  "Use my location", sunset target (Material 3 `TimePickerDialog`) and a 12/24-hour toggle.
-  Checked on the emulator (manual Sydney entry, validation, 24 h, 19:00 target). Not yet
-  checked on device: that settings survive a force-stop/relaunch.
+- 50 unit tests pass; debug APK builds and runs on the `Medium_Phone_API_37.0` emulator.
+- **Settings** (committed `764df1c`): gear → bottom sheet with manual lat/lon, "Use my location",
+  sunset target (`TimePickerDialog`), 12/24-hour toggle. Verified on the emulator, including
+  persistence across force-stop/relaunch.
+- **Real clock screen** (uncommitted, 2026-11-15): sky gradient + horizon + sun dot
+  (port of `updateSky`), GLT clock, "Greg Local Time · right now", location line with
+  coloured source tag, UTC / device-local / offset row, website palette everywhere.
+  Checked in previews (day/sunset/night) and on the emulator, portrait and landscape.
 
 ### Commits
 
@@ -26,6 +29,7 @@ This repo is the Android app. The website at `~/Documents/GitHub/Greg-local-time
 | `eafd918` | Project setup: theme, launcher icon, Gradle config |
 | `c3b05a1` | Persist daily offset (DataStore) + device location |
 | `6eb877d` | Re-anchor offset when location moves to a different zone |
+| `764df1c` | Settings sheet: manual location, sunset target, 12/24-hour clock |
 
 ### Code map (`app/src/main/java/com/greglocaltime/glt/`)
 
@@ -36,12 +40,15 @@ This repo is the Android app. The website at `~/Documents/GitHub/Greg-local-time
 | `data/GltSettings.kt`, `data/SettingsRepository.kt` | DataStore: location + source, target sunset, last offset and the UTC day it's for. |
 | `location/DeviceLocationProvider.kt` | One-shot **coarse** location via `LocationManagerCompat` (no Play services), 10 s timeout, falls back to last known fix. Behind a `LocationProvider` interface. |
 | `ui/GltViewModel.kt` | Combines settings + location status; checks every 30 s for a new UTC day and recomputes. |
-| `ui/GltScreen.kt` | Minimal screen: GLT time (+ AM/PM), offset, location, status message, gear button. |
+| `ui/GltScreen.kt` | Main screen: sky, GLT clock, location line, UTC / local / offset row, gear button. Day/sunset/night previews. |
+| `ui/Sky.kt` | Pure port of `updateSky`: `skyState(gltMinutes, target)` → gradient colours, sun x, sun opacity. |
+| `ui/SkyBackground.kt` | Canvas drawing of the sky; CSS-like transitions (2 s colours, 1 s sun). `HORIZON_Y = 0.62`. |
+| `ui/theme/` | Website palette (Ink, Dusk, Horizon, Glow, Paper, Slate); always-dark Material scheme, no dynamic colour. |
 | `ui/SettingsSheet.kt` | `ModalBottomSheet` port of the website's "Location & settings" panel. |
 | `ui/Formatting.kt` | Pure helpers: GLT time / target formatting (12/24 h), coordinate parsing and validation. |
 
 Tests (`app/src/test/...`): `GltCalculatorTest` (13), `DailyOffsetTest` (6),
-`GltViewModelTest` (16, in-memory DataStore + fake location), `FormattingTest` (7),
+`GltViewModelTest` (16, in-memory DataStore + fake location), `FormattingTest` (9), `SkyTest` (5),
 plus the template example test.
 
 ## Decisions
@@ -69,14 +76,24 @@ plus the template example test.
    until chosen. The website defaults to 12 h. A manual location cancels an in-flight GPS lookup.
    Re-saving identical coordinates, or the same target, doesn't invalidate today's offset.
    No icons library: the gear is a vector drawable (`res/drawable/ic_settings.xml`).
-6. **Dependencies added:** DataStore Preferences 1.3.0, lifecycle runtime/viewmodel
+6. **Clock screen deviations from the website** (visual only):
+   - Secondary text is translucent paper with a soft ink shadow, not slate: slate is nearly
+     invisible on the daytime sky.
+   - Content is centred in the sky *above* the horizon (62%) so the line and sun don't cross the
+     text on tall phones; on short screens it scrolls past.
+   - Clock size is `clamp(51dp, 13% width, 128dp)` and at most 20% of height (landscape);
+     sized in dp, so it ignores the font-scale setting (it's already huge).
+   - Nothing but the sky is drawn until DataStore has loaded (`GltUiState.loaded`), to avoid a
+     flash of the Baltimore/8 PM defaults.
+   - Location status messages only appear in the settings sheet, as on the website.
+   - Not ported yet: reverse-geocoded place name, map link, footer (privacy, tip jar).
+7. **Dependencies added:** DataStore Preferences 1.3.0, lifecycle runtime/viewmodel
    compose 2.11.0 (lifecycle bumped from 2.6.1), core-ktx 1.19.1, coroutines-test 1.11.0.
 
 ## Next steps
 
-1. ~~Settings~~: done, but uncommitted. Check that settings persist across a relaunch, then commit.
-2. **Real clock screen** (item 4): GLT clock with UTC, device local time and offset
-   underneath; sky gradient and sun dot (see `updateSky` in the website).
+1. ~~Settings~~: done (`764df1c`).
+2. ~~Real clock screen~~: done, uncommitted. Review, commit, push from Android Studio.
 3. **Optional extras from the website:** reverse-geocoded place name, Firestore visit
    logging (needs privacy policy + Play Data Safety disclosure), map link, tip jar.
 4. **Backups:** `allowBackup="true"` is still the template default, so the saved

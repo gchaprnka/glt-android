@@ -3,6 +3,8 @@ package com.greglocaltime.glt.ui
 import com.greglocaltime.glt.data.GltSettings
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.abs
 
@@ -10,9 +12,26 @@ import kotlin.math.abs
 data class ClockText(val time: String, val meridiem: String?)
 
 /** GLT wall-clock time: UTC shifted by the offset (same as the web app). */
-internal fun formatGltTime(nowMillis: Long, offsetMinutes: Double, use24Hour: Boolean): ClockText {
-    val shiftedSeconds = (nowMillis + (offsetMinutes * 60_000).toLong()).floorDiv(1_000L)
-    val secondOfDay = shiftedSeconds.mod(86_400L).toInt()
+internal fun formatGltTime(nowMillis: Long, offsetMinutes: Double, use24Hour: Boolean): ClockText =
+    formatSecondOfDay(shiftedSecondOfDay(nowMillis, offsetMinutes), use24Hour)
+
+/** GLT minutes after midnight, whole seconds included (the web app's `gltMinutesNow`, for the sky). */
+internal fun gltMinutesOfDay(nowMillis: Long, offsetMinutes: Double): Double =
+    shiftedSecondOfDay(nowMillis, offsetMinutes) / 60.0
+
+/** Device wall-clock time in [zone]. */
+internal fun formatZoneTime(nowMillis: Long, zone: ZoneId, use24Hour: Boolean): ClockText {
+    val offsetSeconds = zone.rules.getOffset(Instant.ofEpochMilli(nowMillis)).totalSeconds
+    return formatGltTime(nowMillis, offsetSeconds / 60.0, use24Hour)
+}
+
+/** Short zone label like the web app's: last IANA segment, underscores as spaces ("New York"). */
+internal fun zoneLabel(zone: ZoneId): String = zone.id.substringAfterLast('/').replace('_', ' ')
+
+private fun shiftedSecondOfDay(nowMillis: Long, offsetMinutes: Double): Int =
+    (nowMillis + (offsetMinutes * 60_000).toLong()).floorDiv(1_000L).mod(86_400L).toInt()
+
+private fun formatSecondOfDay(secondOfDay: Int, use24Hour: Boolean): ClockText {
     val h = secondOfDay / 3_600
     val m = secondOfDay / 60 % 60
     val s = secondOfDay % 60

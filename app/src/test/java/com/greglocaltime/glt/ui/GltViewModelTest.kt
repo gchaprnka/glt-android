@@ -48,6 +48,8 @@ class GltViewModelTest {
         assertEquals(offset(39.29, -76.61, null), s.offsetMinutes!!, 0.0)
         assertEquals(GltCalculator.epochDayOf(now), s.offsetUtcEpochDay)
         assertEquals(s.offsetMinutes, vm.uiState.value.offsetMinutes)
+        assertEquals(true, vm.uiState.value.loaded)
+        assertEquals(false, GltUiState().loaded)
     }
 
     @Test

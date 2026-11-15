@@ -30,6 +30,8 @@ enum class LocationStatus { IDLE, LOCATING, UPDATED, UNAVAILABLE, PERMISSION_DEN
 data class GltUiState(
     val settings: GltSettings = GltSettings(),
     val locationStatus: LocationStatus = LocationStatus.IDLE,
+    /** False until the saved settings have been read; [settings] are only defaults before that. */
+    val loaded: Boolean = false,
 ) {
     /** GLT offset from UTC in minutes, or null until the first one is computed. */
     val offsetMinutes: Double? get() = settings.offsetMinutes
@@ -46,7 +48,7 @@ class GltViewModel(
     private var locationJob: Job? = null
 
     val uiState: StateFlow<GltUiState> =
-        combine(repository.settings, locationStatus, ::GltUiState)
+        combine(repository.settings, locationStatus) { s, status -> GltUiState(s, status, loaded = true) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, GltUiState())
 
     init {

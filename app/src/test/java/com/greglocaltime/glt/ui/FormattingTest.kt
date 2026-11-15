@@ -28,6 +28,19 @@ class FormattingTest {
     }
 
     @Test
+    fun zoneTimeAndLabel() {
+        val ny = java.time.ZoneId.of("America/New_York") // EST in January: UTC-5
+        assertEquals(ClockText("07:00:00", null), formatZoneTime(noonUtc, ny, use24Hour = true))
+        assertEquals("New York", zoneLabel(ny))
+        assertEquals("UTC", zoneLabel(java.time.ZoneId.of("UTC")))
+    }
+
+    @Test
+    fun gltMinutesIncludeWholeSeconds() {
+        assertEquals(606 + 43 / 60.0, gltMinutesOfDay(noonUtc, -113.28), 1e-9)
+    }
+
+    @Test
     fun minutesOfDay() {
         assertEquals("20:00", formatMinutesOfDay(1200, use24Hour = true))
         assertEquals("8:00 PM", formatMinutesOfDay(1200, use24Hour = false))

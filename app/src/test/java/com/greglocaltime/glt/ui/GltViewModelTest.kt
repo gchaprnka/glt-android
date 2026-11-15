@@ -69,15 +69,28 @@ class GltViewModelTest {
     @Test
     fun gpsLocationReplacesDefaultAndRecomputesSameDay() {
         val vm = newViewModel()
-        val previous = settings().offsetMinutes
         location.location = Coordinates(-33.87, 151.21)
         vm.refreshLocation(userInitiated = false)
 
         val s = settings()
         assertEquals(LocationSource.GPS, s.locationSource)
         assertEquals(-33.87, s.latitude, 0.0)
-        assertEquals(offset(-33.87, 151.21, previous), s.offsetMinutes!!, 0.0)
+        // Different nominal zone (-5 h -> +10 h): anchored on Sydney's zone, not Baltimore's offset.
+        assertEquals(offset(-33.87, 151.21, null), s.offsetMinutes!!, 0.0)
+        assertEquals(10.0 * 60, s.offsetMinutes, 720.0)
         assertEquals(LocationStatus.UPDATED, vm.uiState.value.locationStatus)
+    }
+
+    @Test
+    fun sameZoneMoveKeepsPreviousOffsetAsAnchor() {
+        runBlocking { repository.saveOffset(GltSettings(), DailyOffset(1234.0, GltCalculator.epochDayOf(now))) }
+        val vm = newViewModel()
+        location.location = Coordinates(38.90, -77.04) // Washington, DC: still the -5 h zone
+        vm.refreshLocation(userInitiated = true)
+
+        val s = settings()
+        assertEquals(GltCalculator.epochDayOf(now), s.offsetUtcEpochDay)
+        assertEquals(offset(38.90, -77.04, 1234.0), s.offsetMinutes!!, 0.0)
     }
 
     @Test

@@ -98,6 +98,13 @@ class GltCalculatorTest {
     }
 
     @Test
+    fun nominalZoneOffset() {
+        assertEquals(-300.0, GltCalculator.nominalZoneOffsetMinutes(-76.61), 0.0)
+        assertEquals(600.0, GltCalculator.nominalZoneOffsetMinutes(151.21), 0.0)
+        assertEquals(-120.0, GltCalculator.nominalZoneOffsetMinutes(-37.5), 0.0) // JS half-up
+    }
+
+    @Test
     fun epochDayOf_handlesPreEpochInstants() {
         assertEquals(-1L, GltCalculator.epochDayOf(-1L))
         assertEquals(0L, GltCalculator.epochDayOf(0L))

@@ -70,7 +70,7 @@ class GltCalculator(
         previousOffsetMinutes: Double? = null,
     ): Double {
         val sunset = smoothedSunsetUtcMinutes(epochMillis, latitude, longitude)
-        val anchor = previousOffsetMinutes ?: (jsRound(longitude / 15) * 60)
+        val anchor = previousOffsetMinutes ?: nominalZoneOffsetMinutes(longitude)
         if (sunset == null) return anchor
         val raw = targetSunsetMinutes - sunset
         val k = jsRound((anchor - raw) / MINUTES_PER_DAY)
@@ -106,6 +106,9 @@ class GltCalculator(
         private const val DEG = 180 / PI
 
         internal fun epochDayOf(epochMillis: Long): Long = Math.floorDiv(epochMillis, MILLIS_PER_DAY)
+
+        /** Whole-hour "solar zone" offset for a longitude: `round(lon / 15)` hours, in minutes. */
+        fun nominalZoneOffsetMinutes(longitude: Double): Double = jsRound(longitude / 15) * 60
 
         /** JavaScript `Math.round` semantics: halves round toward +∞ (e.g. -2.5 → -2). */
         internal fun jsRound(x: Double): Double {

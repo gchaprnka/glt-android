@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.greglocaltime.glt.core.DailyOffset
+import com.greglocaltime.glt.core.GltCalculator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -26,9 +27,20 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         .map { it.toSettings() }
         .distinctUntilChanged()
 
-    /** Changing location invalidates today's offset but keeps it as the anchor (as the web app does). */
+    /**
+     * Changing location invalidates today's offset. Within the same nominal zone (`round(lon/15)`)
+     * the old offset stays as the branch anchor, as in the web app. Moving to a different zone drops
+     * it, so the new offset is anchored on the new zone instead of landing ~24 h off
+     * (e.g. Baltimore → Sydney giving -12.6 h rather than +11.4 h).
+     */
     suspend fun setLocation(latitude: Double, longitude: Double, source: LocationSource) {
         dataStore.edit { p ->
+            val oldLongitude = p[LONGITUDE] ?: GltSettings.DEFAULT_LONGITUDE
+            if (GltCalculator.nominalZoneOffsetMinutes(oldLongitude) !=
+                GltCalculator.nominalZoneOffsetMinutes(longitude)
+            ) {
+                p.remove(OFFSET)
+            }
             p[LATITUDE] = latitude
             p[LONGITUDE] = longitude
             p[SOURCE] = source.name

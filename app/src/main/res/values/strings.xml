@@ -1,3 +1,16 @@
 <resources>
     <string name="app_name">Greg Local Time</string>
+    <string name="glt_headline">GLT — where sunset is always %1$s</string>
+    <string name="glt_time_placeholder">--:--:--</string>
+    <string name="glt_offset_label">GLT offset</string>
+    <string name="glt_offset_value">%1$+.2fh</string>
+    <string name="location_source_default">default</string>
+    <string name="location_source_gps">GPS</string>
+    <string name="location_source_manual">manual</string>
+    <string name="location_line">%1$s (%2$s)</string>
+    <string name="use_my_location">Use my location</string>
+    <string name="location_status_locating">Locating…</string>
+    <string name="location_status_updated">Using your current location.</string>
+    <string name="location_status_unavailable">Location unavailable — using the saved location.</string>
+    <string name="location_status_denied">Location permission denied — using the saved location.</string>
 </resources>

@@ -1,0 +1,126 @@
+package com.greglocaltime.glt.ui
+
+import com.greglocaltime.glt.core.DailyOffset
+import com.greglocaltime.glt.core.GltCalculator
+import com.greglocaltime.glt.data.GltSettings
+import com.greglocaltime.glt.data.LocationSource
+import com.greglocaltime.glt.data.SettingsRepository
+import com.greglocaltime.glt.location.Coordinates
+import com.greglocaltime.glt.testing.FakeLocationProvider
+import com.greglocaltime.glt.testing.InMemoryPreferencesDataStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class GltViewModelTest {
+
+    private val main = UnconfinedTestDispatcher()
+    private val day = 86_400_000L
+    private var now = 1767268800000L // 2026-01-01T12:00Z
+    private val repository = SettingsRepository(InMemoryPreferencesDataStore())
+    private val location = FakeLocationProvider()
+
+    @Before fun setUp() = Dispatchers.setMain(main)
+    @After fun tearDown() = Dispatchers.resetMain()
+
+    private fun newViewModel() = GltViewModel(repository, location, clock = { now }, dayCheckIntervalMillis = 30_000)
+    private fun settings(): GltSettings = runBlocking { repository.settings.first() }
+    private fun offset(lat: Double, lon: Double, prev: Double?) =
+        GltCalculator().offsetMinutes(now, lat, lon, prev)
+
+    @Test
+    fun computesAndPersistsOffsetForToday() {
+        val vm = newViewModel()
+        val s = settings()
+        assertEquals(offset(39.29, -76.61, null), s.offsetMinutes!!, 0.0)
+        assertEquals(GltCalculator.epochDayOf(now), s.offsetUtcEpochDay)
+        assertEquals(s.offsetMinutes, vm.uiState.value.offsetMinutes)
+    }
+
+    @Test
+    fun doesNotRecomputeWithinSameDay() {
+        runBlocking { repository.saveOffset(GltSettings(), DailyOffset(1234.0, GltCalculator.epochDayOf(now))) }
+        newViewModel()
+        now += 3_600_000
+        main.scheduler.advanceTimeBy(60_000)
+        assertEquals(1234.0, settings().offsetMinutes!!, 0.0)
+    }
+
+    @Test
+    fun recomputesOnNewUtcDayAnchoredOnPrevious() {
+        runBlocking { repository.saveOffset(GltSettings(), DailyOffset(1234.0, GltCalculator.epochDayOf(now))) }
+        newViewModel()
+        now += day
+        main.scheduler.advanceTimeBy(30_001)
+        val s = settings()
+        assertEquals(GltCalculator.epochDayOf(now), s.offsetUtcEpochDay)
+        assertEquals(offset(39.29, -76.61, 1234.0), s.offsetMinutes!!, 0.0)
+    }
+
+    @Test
+    fun gpsLocationReplacesDefaultAndRecomputesSameDay() {
+        val vm = newViewModel()
+        val previous = settings().offsetMinutes
+        location.location = Coordinates(-33.87, 151.21)
+        vm.refreshLocation(userInitiated = false)
+
+        val s = settings()
+        assertEquals(LocationSource.GPS, s.locationSource)
+        assertEquals(-33.87, s.latitude, 0.0)
+        assertEquals(offset(-33.87, 151.21, previous), s.offsetMinutes!!, 0.0)
+        assertEquals(LocationStatus.UPDATED, vm.uiState.value.locationStatus)
+    }
+
+    @Test
+    fun automaticRefreshKeepsManualLocation_userRefreshOverrides() {
+        runBlocking { repository.setLocation(51.51, -0.13, LocationSource.MANUAL) }
+        val vm = newViewModel()
+        location.location = Coordinates(-33.87, 151.21)
+
+        vm.refreshLocation(userInitiated = false)
+        assertEquals(0, location.requests)
+        assertEquals(LocationSource.MANUAL, settings().locationSource)
+
+        vm.refreshLocation(userInitiated = true)
+        assertEquals(LocationSource.GPS, settings().locationSource)
+    }
+
+    @Test
+    fun noPermission_reportsDeniedAndKeepsLocation() {
+        location.permission = false
+        val vm = newViewModel()
+        vm.refreshLocation(userInitiated = true)
+        assertEquals(LocationStatus.PERMISSION_DENIED, vm.uiState.value.locationStatus)
+        assertEquals(LocationSource.DEFAULT, settings().locationSource)
+
+        vm.onPermissionResult(granted = false, userInitiated = true)
+        assertEquals(LocationStatus.PERMISSION_DENIED, vm.uiState.value.locationStatus)
+    }
+
+    @Test
+    fun noFix_reportsUnavailable() {
+        val vm = newViewModel()
+        vm.refreshLocation(userInitiated = true)
+        assertEquals(LocationStatus.UNAVAILABLE, vm.uiState.value.locationStatus)
+        assertEquals(LocationSource.DEFAULT, settings().locationSource)
+    }
+
+    @Test
+    fun staleOffsetIsNotSavedOverLocationChange() = runBlocking {
+        val basis = repository.settings.first()
+        repository.setLocation(-33.87, 151.21, LocationSource.GPS)
+        repository.saveOffset(basis, DailyOffset(42.0, 0))
+        val s = repository.settings.first()
+        assertEquals(null, s.offsetMinutes)
+        assertEquals(null, s.offsetUtcEpochDay)
+    }
+}

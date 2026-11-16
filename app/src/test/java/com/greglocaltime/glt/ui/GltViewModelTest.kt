@@ -7,6 +7,8 @@ import com.greglocaltime.glt.data.LocationSource
 import com.greglocaltime.glt.data.SettingsRepository
 import com.greglocaltime.glt.location.Coordinates
 import com.greglocaltime.glt.testing.FakeLocationProvider
+import com.greglocaltime.glt.testing.FakeMapUploader
+import com.greglocaltime.glt.testing.FakePlaceNamer
 import com.greglocaltime.glt.testing.InMemoryPreferencesDataStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -27,13 +29,17 @@ class GltViewModelTest {
     private val main = UnconfinedTestDispatcher()
     private val day = 86_400_000L
     private var now = 1767268800000L // 2026-01-01T12:00Z
-    private val repository = SettingsRepository(InMemoryPreferencesDataStore())
+    private val repository = SettingsRepository(InMemoryPreferencesDataStore(), InMemoryPreferencesDataStore())
     private val location = FakeLocationProvider()
+    private val namer = FakePlaceNamer()
+    private val map = FakeMapUploader()
 
     @Before fun setUp() = Dispatchers.setMain(main)
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun newViewModel() = GltViewModel(repository, location, clock = { now }, dayCheckIntervalMillis = 30_000)
+    private fun newViewModel() = GltViewModel(
+        repository, location, namer, map, clock = { now }, dayCheckIntervalMillis = 30_000,
+    )
     private fun settings(): GltSettings = runBlocking { repository.settings.first() }
     private fun offset(lat: Double, lon: Double, prev: Double?, target: Int = 20 * 60) =
         GltCalculator(targetSunsetMinutes = target.toDouble()).offsetMinutes(now, lat, lon, prev)
@@ -204,6 +210,101 @@ class GltViewModelTest {
         vm.setUse24HourClock(true)
         assertEquals(true, vm.uiState.value.settings.use24HourClock)
         assertEquals(1234.0, settings().offsetMinutes!!, 0.0)
+    }
+
+    // ---- Place names ----
+
+    @Test
+    fun defaultLocation_usesFixedNameWithoutLookup() {
+        newViewModel()
+        assertEquals(0, namer.requests.size)
+        assertEquals("Baltimore, MD", settings().displayPlaceName)
+    }
+
+    @Test
+    fun newLocation_looksUpAndStoresName_oncePerLocation() {
+        namer.name = "Sydney, New South Wales"
+        val vm = newViewModel()
+        vm.setManualLocation(-33.87, 151.21)
+        assertEquals("Sydney, New South Wales", settings().placeName)
+        assertEquals(listOf(-33.87 to 151.21), namer.requests)
+
+        // Moving away drops the name (it belonged to the old coordinates).
+        namer.name = null
+        vm.setManualLocation(51.51, -0.13)
+        assertEquals(null, settings().placeName)
+        // A failed lookup isn't retried in the same session.
+        vm.setTargetSunsetMinutes(19 * 60)
+        assertEquals(2, namer.requests.size)
+    }
+
+    @Test
+    fun placeNameForOldCoordinatesIsNotSaved() = runBlocking {
+        repository.setLocation(-33.87, 151.21, LocationSource.MANUAL)
+        repository.setLocation(51.51, -0.13, LocationSource.MANUAL)
+        repository.savePlaceName(-33.87, 151.21, "Sydney")
+        assertEquals(null, repository.settings.first().placeName)
+    }
+
+    // ---- Public map ----
+
+    @Test
+    fun mapSharingIsOffByDefault() {
+        location.location = Coordinates(-33.87, 151.21)
+        newViewModel().refreshLocation(userInitiated = true)
+        assertEquals(false, settings().shareOnMap)
+        assertEquals(0, map.uploads.size)
+    }
+
+    @Test
+    fun optedIn_gpsFixIsSharedRoundedAtMostHourly() {
+        runBlocking { repository.setShareOnMap(true) }
+        location.location = Coordinates(-33.8688, 151.2093)
+        val vm = newViewModel()
+        vm.refreshLocation(userInitiated = true)
+        assertEquals(listOf(FakeMapUploader.Upload(-33.9, 151.2, now)), map.uploads)
+        assertEquals(now, settings().lastSharedMillis)
+
+        now += 59 * 60_000L
+        vm.refreshLocation(userInitiated = true)
+        assertEquals(1, map.uploads.size)
+
+        now += 60_000L
+        vm.refreshLocation(userInitiated = true)
+        assertEquals(2, map.uploads.size)
+    }
+
+    @Test
+    fun manualAndDefaultLocationsAreNeverShared() {
+        val vm = newViewModel()
+        vm.setShareOnMap(true) // default location: nothing to share
+        vm.setManualLocation(-33.87, 151.21)
+        vm.setShareOnMap(true)
+        assertEquals(0, map.uploads.size)
+    }
+
+    @Test
+    fun optingIn_sharesCurrentGpsLocation() {
+        location.location = Coordinates(39.29, -76.61)
+        val vm = newViewModel()
+        vm.refreshLocation(userInitiated = true)
+        assertEquals(0, map.uploads.size)
+        vm.setShareOnMap(true)
+        assertEquals(listOf(FakeMapUploader.Upload(39.3, -76.6, now)), map.uploads)
+    }
+
+    @Test
+    fun failedUploadIsNotRecorded_retriedNextFix() {
+        runBlocking { repository.setShareOnMap(true) }
+        map.succeed = false
+        location.location = Coordinates(-33.87, 151.21)
+        val vm = newViewModel()
+        vm.refreshLocation(userInitiated = true)
+        assertEquals(null, settings().lastSharedMillis)
+        map.succeed = true
+        vm.refreshLocation(userInitiated = true)
+        assertEquals(2, map.uploads.size)
+        assertEquals(now, settings().lastSharedMillis)
     }
 
     @Test

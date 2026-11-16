@@ -11,7 +11,12 @@ import com.greglocaltime.glt.data.GltSettings
 import com.greglocaltime.glt.data.LocationSource
 import com.greglocaltime.glt.data.SettingsRepository
 import com.greglocaltime.glt.location.DeviceLocationProvider
+import com.greglocaltime.glt.location.GeocoderPlaceNamer
 import com.greglocaltime.glt.location.LocationProvider
+import com.greglocaltime.glt.location.PlaceNamer
+import com.greglocaltime.glt.map.FirestoreMapPointUploader
+import com.greglocaltime.glt.map.MapPointUploader
+import com.greglocaltime.glt.map.PublicMap
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -40,12 +45,15 @@ data class GltUiState(
 class GltViewModel(
     private val repository: SettingsRepository,
     private val locationProvider: LocationProvider,
+    private val placeNamer: PlaceNamer = PlaceNamer { _, _ -> null },
+    private val mapUploader: MapPointUploader = MapPointUploader { _, _, _ -> false },
     private val clock: () -> Long = System::currentTimeMillis,
     private val dayCheckIntervalMillis: Long = 30_000,
 ) : ViewModel() {
 
     private val locationStatus = MutableStateFlow(LocationStatus.IDLE)
     private var locationJob: Job? = null
+    private var shareJob: Job? = null
 
     val uiState: StateFlow<GltUiState> =
         combine(repository.settings, locationStatus) { s, status -> GltUiState(s, status, loaded = true) }
@@ -63,6 +71,16 @@ class GltViewModel(
                     previousOffsetMinutes = s.offsetMinutes,
                     cachedForUtcEpochDay = s.offsetUtcEpochDay,
                 )?.let { repository.saveOffset(s, it) }
+            }
+        }
+        // Look up a place name for each new GPS/manual location (once per location per session).
+        viewModelScope.launch {
+            val attempted = mutableSetOf<Pair<Double, Double>>()
+            repository.settings.collect { s ->
+                if (s.locationSource == LocationSource.DEFAULT || s.placeName != null) return@collect
+                if (!attempted.add(s.latitude to s.longitude)) return@collect
+                placeNamer.placeName(s.latitude, s.longitude)
+                    ?.let { repository.savePlaceName(s.latitude, s.longitude, it) }
             }
         }
     }
@@ -88,7 +106,36 @@ class GltViewModel(
             } else {
                 repository.setLocation(coords.latitude, coords.longitude, LocationSource.GPS)
                 locationStatus.value = LocationStatus.UPDATED
+                shareOnMapIfDue()
             }
+        }
+    }
+
+    /** Opt in/out of the public map. Opting in shares the current GPS location right away (if due). */
+    fun setShareOnMap(share: Boolean) {
+        viewModelScope.launch {
+            repository.setShareOnMap(share)
+            if (share) shareOnMapIfDue()
+        }
+    }
+
+    /**
+     * Privacy-policy rules: only if opted in, only GPS fixes (never manual or default locations),
+     * coordinates rounded to 0.1°, at most once an hour. Failures are silent and retried next time.
+     */
+    private fun shareOnMapIfDue() {
+        if (shareJob?.isActive == true) return
+        shareJob = viewModelScope.launch {
+            val s = repository.settings.first()
+            val now = clock()
+            if (!s.shareOnMap || s.locationSource != LocationSource.GPS) return@launch
+            if (!PublicMap.isDue(now, s.lastSharedMillis)) return@launch
+            val stored = mapUploader.upload(
+                PublicMap.roundCoordinate(s.latitude),
+                PublicMap.roundCoordinate(s.longitude),
+                now,
+            )
+            if (stored) repository.setLastSharedMillis(now)
         }
     }
 
@@ -125,7 +172,12 @@ class GltViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = requireNotNull(this[APPLICATION_KEY])
-                GltViewModel(SettingsRepository.create(app), DeviceLocationProvider(app))
+                GltViewModel(
+                    repository = SettingsRepository.create(app),
+                    locationProvider = DeviceLocationProvider(app),
+                    placeNamer = GeocoderPlaceNamer(app),
+                    mapUploader = FirestoreMapPointUploader(),
+                )
             }
         }
     }

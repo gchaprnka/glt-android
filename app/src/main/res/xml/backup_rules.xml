@@ -1,13 +1,9 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Android 11 and lower. Back up preferences (target sunset, clock format, map opt-in) but not the
+   location file (coordinates, offset, place name, last map share); a new phone re-detects its location.
+   Keep in sync with data_extraction_rules.xml and SettingsRepository's file names.
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <exclude domain="file" path="datastore/glt_location.preferences_pb" />
 </full-backup-content>

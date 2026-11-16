@@ -5,6 +5,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import com.greglocaltime.glt.location.Coordinates
 import com.greglocaltime.glt.location.LocationProvider
+import com.greglocaltime.glt.location.PlaceNamer
+import com.greglocaltime.glt.map.MapPointUploader
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +20,26 @@ class InMemoryPreferencesDataStore : DataStore<Preferences> {
 
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
         mutex.withLock { transform(state.value).also { state.value = it } }
+}
+
+class FakePlaceNamer(var name: String? = null) : PlaceNamer {
+    val requests = mutableListOf<Pair<Double, Double>>()
+
+    override suspend fun placeName(latitude: Double, longitude: Double): String? {
+        requests += latitude to longitude
+        return name
+    }
+}
+
+class FakeMapUploader(var succeed: Boolean = true) : MapPointUploader {
+    data class Upload(val latitude: Double, val longitude: Double, val epochMillis: Long)
+
+    val uploads = mutableListOf<Upload>()
+
+    override suspend fun upload(roundedLatitude: Double, roundedLongitude: Double, epochMillis: Long): Boolean {
+        uploads += Upload(roundedLatitude, roundedLongitude, epochMillis)
+        return succeed
+    }
 }
 
 class FakeLocationProvider(

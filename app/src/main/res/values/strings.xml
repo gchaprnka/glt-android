@@ -27,6 +27,13 @@
     <string name="clock_format">Clock format</string>
     <string name="clock_12_hour">12-hour</string>
     <string name="clock_24_hour">24-hour</string>
+    <string name="place_and_coordinates">%1$s — %2$s</string>
+    <string name="map_link">see where GLT is being used →</string>
+    <string name="public_map">Public map</string>
+    <string name="share_on_map">Add me to the public map</string>
+    <string name="share_on_map_details">Adds an anonymous point, rounded to about 11 km, at most once an hour, from GPS locations only. Manually entered locations are never sent. Anyone can see the map.</string>
+    <string name="view_public_map">View the map</string>
+    <string name="privacy_policy">Privacy policy</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
 </resources>

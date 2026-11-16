@@ -4,6 +4,8 @@
 
     <!-- City-level accuracy is all GLT needs. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Only for the opt-in public map (off by default). -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="true"

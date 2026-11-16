@@ -42,6 +42,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import com.greglocaltime.glt.map.PublicMap
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -126,6 +133,7 @@ fun GltScreen(
             },
             onTargetSunsetMinutes = viewModel::setTargetSunsetMinutes,
             onUse24HourClock = viewModel::setUse24HourClock,
+            onShareOnMap = viewModel::setShareOnMap,
         )
     }
 }
@@ -211,6 +219,8 @@ private fun GltContent(
                     style = SkyText.copy(fontSize = 15.sp, color = Muted),
                 )
                 LocationLine(settings)
+                // Like the web app, the map link appears once a GPS location is in use.
+                if (settings.locationSource == LocationSource.GPS) MapLink()
 
                 FlowRow(
                     modifier = Modifier.padding(top = 26.dp),
@@ -289,11 +299,39 @@ private fun LocationLine(settings: GltSettings) {
     Text(
         text = buildAnnotatedString {
             append("📍 ")
-            append(formatCoordinates(settings.latitude, settings.longitude))
+            val coordinates = formatCoordinates(settings.latitude, settings.longitude)
+            append(
+                settings.displayPlaceName
+                    ?.let { stringResource(R.string.place_and_coordinates, it, coordinates) }
+                    ?: coordinates,
+            )
             append(" ")
             withStyle(SpanStyle(color = Glow, fontWeight = FontWeight.SemiBold)) { append(tag) }
         },
-        style = SkyText.copy(fontSize = 11.5.sp, letterSpacing = 0.03.em, color = Muted),
+        style = SkyText.copy(
+            fontSize = 11.5.sp,
+            letterSpacing = 0.03.em,
+            color = Muted,
+            textAlign = TextAlign.Center,
+        ),
+    )
+}
+
+/** CSS `#mapLink`: small glow-coloured link to the public map on the website. */
+@Composable
+private fun MapLink() {
+    val uriHandler = LocalUriHandler.current
+    Text(
+        text = stringResource(R.string.map_link),
+        style = SkyText.copy(
+            fontSize = 11.5.sp,
+            letterSpacing = 0.03.em,
+            color = Glow,
+            textDecoration = TextDecoration.Underline,
+        ),
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clickable(role = Role.Button) { uriHandler.openUri(PublicMap.MAP_URL) },
     )
 }
 

@@ -13,6 +13,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
+import com.greglocaltime.glt.map.PublicMap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -52,6 +58,7 @@ internal fun SettingsSheet(
     onUseMyLocation: () -> Unit,
     onTargetSunsetMinutes: (Int) -> Unit,
     onUse24HourClock: (Boolean) -> Unit,
+    onShareOnMap: (Boolean) -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -93,6 +100,8 @@ internal fun SettingsSheet(
                         }
                 }
             }
+
+            PublicMapSection(settings.shareOnMap, onShareOnMap)
         }
     }
 }
@@ -190,6 +199,43 @@ private fun SunsetTargetRow(
             },
         ) {
             TimePicker(state = pickerState)
+        }
+    }
+}
+
+/** Opt-in map sharing (off by default), plus links to the map and the privacy policy. */
+@Composable
+private fun PublicMapSection(shareOnMap: Boolean, onShareOnMap: (Boolean) -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        HorizontalDivider(Modifier.padding(bottom = 12.dp))
+        Text(stringResource(R.string.public_map), style = MaterialTheme.typography.labelLarge)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(value = shareOnMap, role = Role.Switch, onValueChange = onShareOnMap),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.share_on_map),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(checked = shareOnMap, onCheckedChange = null)
+        }
+        Text(
+            stringResource(R.string.share_on_map_details),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { uriHandler.openUri(PublicMap.MAP_URL) }) {
+                Text(stringResource(R.string.view_public_map))
+            }
+            TextButton(onClick = { uriHandler.openUri(PublicMap.PRIVACY_URL) }) {
+                Text(stringResource(R.string.privacy_policy))
+            }
         }
     }
 }

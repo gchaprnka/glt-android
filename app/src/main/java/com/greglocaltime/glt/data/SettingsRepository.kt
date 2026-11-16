@@ -15,30 +15,41 @@ import com.greglocaltime.glt.core.DailyOffset
 import com.greglocaltime.glt.core.GltCalculator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import java.io.IOException
 
-private val Context.gltDataStore: DataStore<Preferences> by preferencesDataStore(name = "glt_settings")
+/**
+ * Two files so Android backup can include preferences but not location (see res/xml backup rules):
+ * - [LOCATION_STORE_NAME]: coordinates and everything derived from them (offset, place name,
+ *   last map share). Excluded from backup; a new phone re-detects its location.
+ * - [PREFS_STORE_NAME]: target sunset, clock format, map-sharing opt-in. Backed up.
+ */
+private const val LOCATION_STORE_NAME = "glt_location"
+private const val PREFS_STORE_NAME = "glt_prefs"
+private val Context.locationStore: DataStore<Preferences> by preferencesDataStore(name = LOCATION_STORE_NAME)
+private val Context.prefsStore: DataStore<Preferences> by preferencesDataStore(name = PREFS_STORE_NAME)
 
-class SettingsRepository(private val dataStore: DataStore<Preferences>) {
+class SettingsRepository(
+    private val location: DataStore<Preferences>,
+    private val prefs: DataStore<Preferences>,
+) {
 
-    val settings: Flow<GltSettings> = dataStore.data
-        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
-        .map { it.toSettings() }
-        .distinctUntilChanged()
+    val settings: Flow<GltSettings> =
+        combine(location.data.orEmptyOnIo(), prefs.data.orEmptyOnIo(), ::toSettings).distinctUntilChanged()
 
     /**
-     * Changing location invalidates today's offset (re-saving the same coordinates only updates [source]). Within the same nominal zone (`round(lon/15)`)
-     * the old offset stays as the branch anchor, as in the web app. Moving to a different zone drops
-     * it, so the new offset is anchored on the new zone instead of landing ~24 h off
-     * (e.g. Baltimore → Sydney giving -12.6 h rather than +11.4 h).
+     * Changing location invalidates today's offset (re-saving the same coordinates only updates [source]).
+     * Within the same nominal zone (`round(lon/15)`) the old offset stays as the branch anchor, as in
+     * the web app. Moving to a different zone drops it, so the new offset is anchored on the new zone
+     * instead of landing ~24 h off (e.g. Baltimore → Sydney giving -12.6 h rather than +11.4 h).
      */
     suspend fun setLocation(latitude: Double, longitude: Double, source: LocationSource) {
         require(GltSettings.isValidLatitude(latitude) && GltSettings.isValidLongitude(longitude)) {
             "Invalid location: $latitude, $longitude"
         }
-        dataStore.edit { p ->
+        location.edit { p ->
             p[SOURCE] = source.name
             val oldLatitude = p[LATITUDE] ?: GltSettings.DEFAULT_LATITUDE
             val oldLongitude = p[LONGITUDE] ?: GltSettings.DEFAULT_LONGITUDE
@@ -54,18 +65,38 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         }
     }
 
+    /**
+     * The saved offset records the target it was computed for, so changing the target here makes
+     * it stale (see [toSettings]) without touching the location file. The old offset stays as the anchor.
+     */
     suspend fun setTargetSunsetMinutes(minutes: Int) {
         require(minutes in 0 until GltSettings.MINUTES_PER_DAY) { "Target out of range: $minutes" }
-        dataStore.edit { p ->
-            if (p.toSettings().targetSunsetMinutes == minutes) return@edit
-            p[TARGET] = minutes
-            p.remove(OFFSET_DAY)
-        }
+        prefs.edit { it[TARGET] = minutes }
     }
 
     /** Display-only; doesn't affect the offset. */
     suspend fun setUse24HourClock(use24Hour: Boolean) {
-        dataStore.edit { it[CLOCK_24H] = use24Hour }
+        prefs.edit { it[CLOCK_24H] = use24Hour }
+    }
+
+    suspend fun setShareOnMap(share: Boolean) {
+        prefs.edit { it[SHARE_ON_MAP] = share }
+    }
+
+    suspend fun setLastSharedMillis(millis: Long) {
+        location.edit { it[LAST_SHARED] = millis }
+    }
+
+    /** Saves a place name for the given coordinates; ignored if the location has moved on since. */
+    suspend fun savePlaceName(latitude: Double, longitude: Double, name: String) {
+        location.edit { p ->
+            if ((p[LATITUDE] ?: GltSettings.DEFAULT_LATITUDE) != latitude ||
+                (p[LONGITUDE] ?: GltSettings.DEFAULT_LONGITUDE) != longitude
+            ) return@edit
+            p[PLACE_NAME] = name
+            p[PLACE_LATITUDE] = latitude
+            p[PLACE_LONGITUDE] = longitude
+        }
     }
 
     /**
@@ -73,41 +104,66 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
      * being computed, so a stale result can't overwrite the invalidation.
      */
     suspend fun saveOffset(basis: GltSettings, offset: DailyOffset) {
-        dataStore.edit { p ->
-            val current = p.toSettings()
+        location.edit { p ->
+            val current = toSettings(p, prefs.data.orEmptyOnIo().first())
             if (current.latitude != basis.latitude ||
                 current.longitude != basis.longitude ||
                 current.targetSunsetMinutes != basis.targetSunsetMinutes
             ) return@edit
             p[OFFSET] = offset.offsetMinutes
             p[OFFSET_DAY] = offset.utcEpochDay
+            p[OFFSET_TARGET] = basis.targetSunsetMinutes
         }
     }
 
-    private fun Preferences.toSettings(): GltSettings {
+    private fun Flow<Preferences>.orEmptyOnIo(): Flow<Preferences> =
+        catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+
+    private fun toSettings(loc: Preferences, pref: Preferences): GltSettings {
         val defaults = GltSettings()
+        val latitude = loc[LATITUDE] ?: defaults.latitude
+        val longitude = loc[LONGITUDE] ?: defaults.longitude
+        val target = pref[TARGET] ?: defaults.targetSunsetMinutes
         return GltSettings(
-            latitude = this[LATITUDE] ?: defaults.latitude,
-            longitude = this[LONGITUDE] ?: defaults.longitude,
-            locationSource = this[SOURCE]
+            latitude = latitude,
+            longitude = longitude,
+            locationSource = loc[SOURCE]
                 ?.let { runCatching { LocationSource.valueOf(it) }.getOrNull() }
                 ?: defaults.locationSource,
-            targetSunsetMinutes = this[TARGET] ?: defaults.targetSunsetMinutes,
-            offsetMinutes = this[OFFSET],
-            offsetUtcEpochDay = this[OFFSET_DAY],
-            use24HourClock = this[CLOCK_24H],
+            targetSunsetMinutes = target,
+            offsetMinutes = loc[OFFSET],
+            // Only valid for the target it was computed for; otherwise recompute now.
+            offsetUtcEpochDay = loc[OFFSET_DAY]?.takeIf { loc[OFFSET_TARGET] == target },
+            use24HourClock = pref[CLOCK_24H],
+            placeName = loc[PLACE_NAME]?.takeIf {
+                loc[PLACE_LATITUDE] == latitude && loc[PLACE_LONGITUDE] == longitude
+            },
+            shareOnMap = pref[SHARE_ON_MAP] ?: false,
+            lastSharedMillis = loc[LAST_SHARED],
         )
     }
 
     companion object {
+        // Location file
         private val LATITUDE = doublePreferencesKey("latitude")
         private val LONGITUDE = doublePreferencesKey("longitude")
         private val SOURCE = stringPreferencesKey("location_source")
-        private val TARGET = intPreferencesKey("target_sunset_minutes")
         private val OFFSET = doublePreferencesKey("offset_minutes")
         private val OFFSET_DAY = longPreferencesKey("offset_utc_epoch_day")
-        private val CLOCK_24H = booleanPreferencesKey("use_24_hour_clock")
+        private val OFFSET_TARGET = intPreferencesKey("offset_target_minutes")
+        private val PLACE_NAME = stringPreferencesKey("place_name")
+        private val PLACE_LATITUDE = doublePreferencesKey("place_latitude")
+        private val PLACE_LONGITUDE = doublePreferencesKey("place_longitude")
+        private val LAST_SHARED = longPreferencesKey("last_shared_millis")
 
-        fun create(context: Context) = SettingsRepository(context.applicationContext.gltDataStore)
+        // Prefs file
+        private val TARGET = intPreferencesKey("target_sunset_minutes")
+        private val CLOCK_24H = booleanPreferencesKey("use_24_hour_clock")
+        private val SHARE_ON_MAP = booleanPreferencesKey("share_on_map")
+
+        fun create(context: Context): SettingsRepository {
+            val app = context.applicationContext
+            return SettingsRepository(app.locationStore, app.prefsStore)
+        }
     }
 }

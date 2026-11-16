@@ -16,10 +16,21 @@ data class GltSettings(
     val offsetUtcEpochDay: Long? = null,
     /** 24-hour (true) or 12-hour (false) clock; null follows the device setting. */
     val use24HourClock: Boolean? = null,
+    /** Place name for the current coordinates ("Sydney, New South Wales"), or null if not looked up. */
+    val placeName: String? = null,
+    /** Opt-in: add GPS fixes (rounded) to the public map. Off by default. */
+    val shareOnMap: Boolean = false,
+    /** When a point was last sent to the public map, for the once-an-hour limit. */
+    val lastSharedMillis: Long? = null,
 ) {
+    /** Place name to show; the default location has a fixed one, like the web app. */
+    val displayPlaceName: String?
+        get() = if (locationSource == LocationSource.DEFAULT) DEFAULT_PLACE_NAME else placeName
+
     companion object {
         const val DEFAULT_LATITUDE = 39.29
         const val DEFAULT_LONGITUDE = -76.61
+        const val DEFAULT_PLACE_NAME = "Baltimore, MD"
         const val MINUTES_PER_DAY = 24 * 60
 
         fun isValidLatitude(value: Double) = value in -90.0..90.0

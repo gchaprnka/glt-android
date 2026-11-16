@@ -8,17 +8,28 @@ This repo is the Android app. The website at `~/Documents/GitHub/Greg-local-time
 
 ## Current state
 
-- Branch `main` at `764df1c`. `origin/main` is at `6eb877d`, so the settings commit is not pushed
+- Branch `main`; `origin/main` is at `6eb877d`, so the commits after it are not pushed
   (pushing works from Android Studio, not from the agent's shell).
 - Repo lives at `~/Developer/glt-android` (moved out of iCloud-synced `~/Documents`).
-- 50 unit tests pass; debug APK builds and runs on the `Medium_Phone_API_37.0` emulator.
+- 61 unit tests pass; debug build and lint OK. Runs on the `Medium_Phone_API_37.0` emulator.
 - **Settings** (committed `764df1c`): gear → bottom sheet with manual lat/lon, "Use my location",
   sunset target (`TimePickerDialog`), 12/24-hour toggle. Verified on the emulator, including
   persistence across force-stop/relaunch.
-- **Real clock screen** (uncommitted, 2026-11-15): sky gradient + horizon + sun dot
+- **Real clock screen** (committed `0c670f0`): sky gradient + horizon + sun dot
   (port of `updateSky`), GLT clock, "Greg Local Time · right now", location line with
   coloured source tag, UTC / device-local / offset row, website palette everywhere.
   Checked in previews (day/sunset/night) and on the emulator, portrait and landscape.
+- **Website extras** (2026-11-15): checked on the emulator: GPS fix in Sydney showed
+  "Darlinghurst, New South Wales — 33.87°S, 151.21°E (GPS)" (Android gives the suburb), map link
+  appeared and opens the browser, settings section renders with sharing off. Sharing itself was
+  only unit-tested (enabling it would publish a real point).
+  - Place name via the platform `Geocoder`, shown as "Sydney, New South Wales — 33.87°S, …".
+  - Opt-in public map sharing (settings → "Public map"), mirroring the iPhone app's policy rules.
+  - "see where GLT is being used →" link after a GPS fix; "View the map" / "Privacy policy"
+    links in settings. No tip jar (Greg's call).
+  - Backups: preferences yes, location no (two DataStore files).
+  - Privacy policy: Android wording added to the **local** `Greg-local-time/privacy.html`;
+    not committed or published.
 
 ### Commits
 
@@ -30,6 +41,7 @@ This repo is the Android app. The website at `~/Documents/GitHub/Greg-local-time
 | `c3b05a1` | Persist daily offset (DataStore) + device location |
 | `6eb877d` | Re-anchor offset when location moves to a different zone |
 | `764df1c` | Settings sheet: manual location, sunset target, 12/24-hour clock |
+| `0c670f0` | Real clock screen: sky, sun, UTC / local / offset row, website palette |
 
 ### Code map (`app/src/main/java/com/greglocaltime/glt/`)
 
@@ -37,9 +49,11 @@ This repo is the Android app. The website at `~/Documents/GitHub/Greg-local-time
 |---|---|
 | `core/GltCalculator.kt` | Plain Kotlin, no Android APIs. NOAA sunset, 9-day linear-fit smoothing, UTC-anchored offset on the branch closest to the previous offset. Line-by-line port of the website's "Ported solar / GLT core". |
 | `core/DailyOffset.kt` | `recomputeOffsetIfNeeded`: computes the offset at most once per UTC day (port of the website function of the same name). |
-| `data/GltSettings.kt`, `data/SettingsRepository.kt` | DataStore: location + source, target sunset, last offset and the UTC day it's for. |
+| `data/GltSettings.kt`, `data/SettingsRepository.kt` | Two DataStore files: `glt_location` (coords, source, offset + the day *and target* it's for, place name + its coords, last map share; excluded from backup) and `glt_prefs` (target, clock format, map opt-in; backed up). |
+| `location/PlaceNamer.kt` | `GeocoderPlaceNamer`: platform reverse geocoding, "Place, Region", 10 s timeout, null on failure. |
+| `map/PublicMap.kt` | Map/privacy URLs, 0.1° JS-style rounding, hourly limit, `FirestoreMapPointUploader` (same REST call as the website's `logVisit`). |
 | `location/DeviceLocationProvider.kt` | One-shot **coarse** location via `LocationManagerCompat` (no Play services), 10 s timeout, falls back to last known fix. Behind a `LocationProvider` interface. |
-| `ui/GltViewModel.kt` | Combines settings + location status; checks every 30 s for a new UTC day and recomputes. |
+| `ui/GltViewModel.kt` | Combines settings + location status; checks every 30 s for a new UTC day and recomputes; looks up place names; shares GPS fixes to the map when opted in. |
 | `ui/GltScreen.kt` | Main screen: sky, GLT clock, location line, UTC / local / offset row, gear button. Day/sunset/night previews. |
 | `ui/Sky.kt` | Pure port of `updateSky`: `skyState(gltMinutes, target)` → gradient colours, sun x, sun opacity. |
 | `ui/SkyBackground.kt` | Canvas drawing of the sky; CSS-like transitions (2 s colours, 1 s sun). `HORIZON_Y = 0.62`. |
@@ -86,20 +100,34 @@ plus the template example test.
    - Nothing but the sky is drawn until DataStore has loaded (`GltUiState.loaded`), to avoid a
      flash of the Baltimore/8 PM defaults.
    - Location status messages only appear in the settings sheet, as on the website.
-   - Not ported yet: reverse-geocoded place name, map link, footer (privacy, tip jar).
-7. **Dependencies added:** DataStore Preferences 1.3.0, lifecycle runtime/viewmodel
+   - Footer text not ported; privacy link lives in settings. Tip jar skipped on purpose.
+7. **Place names:** platform `Geocoder` (Google on most phones) instead of the website's
+   BigDataCloud. Looked up for GPS and manual locations, once per location per session; the
+   default location uses the fixed "Baltimore, MD", like the website. Region is the full
+   `adminArea` ("Maryland"); Android gives no short code.
+8. **Public map sharing** follows the privacy policy's iPhone rules, not the website: opt-in,
+   off by default; GPS fixes only (never manual/default); rounded to 0.1° with JS rounding;
+   at most once an hour (recorded only on success); no place name, device ID or account.
+   The document keeps the website's shape with `city: ""` because the Firestore rules aren't in
+   any repo here and may expect it. Opting in shares the current GPS location right away if due.
+   Never enable it while testing on an emulator: it publishes a real point.
+9. **Data split for backups:** the offset stores the target it was computed for
+   (`offset_target_minutes`), so changing the target only touches the prefs file. Old
+   `glt_settings` data from dev builds is not migrated (app unreleased).
+10. **Dependencies added:** DataStore Preferences 1.3.0, lifecycle runtime/viewmodel
    compose 2.11.0 (lifecycle bumped from 2.6.1), core-ktx 1.19.1, coroutines-test 1.11.0.
 
 ## Next steps
 
 1. ~~Settings~~: done (`764df1c`).
-2. ~~Real clock screen~~: done, uncommitted. Review, commit, push from Android Studio.
-3. **Optional extras from the website:** reverse-geocoded place name, Firestore visit
-   logging (needs privacy policy + Play Data Safety disclosure), map link, tip jar.
-4. **Backups:** `allowBackup="true"` is still the template default, so the saved
-   city-level location is included in Android backups. Decide whether to exclude it in
-   `backup_rules.xml` / `data_extraction_rules.xml`.
-5. Optionally move `~/Documents/GitHub/Greg-local-time` out of iCloud too
+2. ~~Real clock screen~~: done (`0c670f0`).
+3. ~~Website extras~~: done. **Before shipping:** review and publish the privacy-policy edit
+   in the website repo, and do one real sharing test on a phone (then check map.html).
+4. **Play Data Safety form** (when publishing): location shared (approximate, optional,
+   for app functionality/public map), not linked to identity; location sent to Google for
+   place names.
+5. ~~Backups~~: done (location excluded).
+6. Optionally move `~/Documents/GitHub/Greg-local-time` out of iCloud too
    (`mv ~/Documents/GitHub/Greg-local-time ~/Developer/`).
 
 ## Build & test notes
@@ -107,8 +135,13 @@ plus the template example test.
 - No system Java. Prefix Gradle with
   `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
 - Tests: `./gradlew :app:testDebugUnitTest`. Build: `./gradlew :app:assembleDebug`.
+  If `./gradlew` via the agent's shell hangs without starting, the IDE's `gradle_build` tool works.
 - The IDE deploy tool timed out; installing with
   `~/Library/Android/sdk/platform-tools/adb install -r app/build/outputs/apk/debug/app-debug.apk` works.
+- If the emulator crashed, the next start can hang on a hidden crash-report consent dialog
+  (`Showing crashdialog to get consent` in its log). Move `/tmp/android-$USER/emu-crash-*.db`
+  aside and cold-boot with `-no-snapshot-load`. Kill emulator/adb by PID, not `pkill -f`
+  (that matches and kills the calling shell too).
 - Emulator mock location: `adb emu geo fix <lon> <lat>` (e.g. `151.21 -33.87` for Sydney).
 - Tapping the permission dialog via adb is flaky (it animates in). Use
   `adb shell pm grant/revoke com.greglocaltime.glt android.permission.ACCESS_COARSE_LOCATION`

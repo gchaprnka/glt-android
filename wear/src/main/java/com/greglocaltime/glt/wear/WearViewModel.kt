@@ -12,6 +12,7 @@ import com.greglocaltime.glt.wear.data.PhoneSettings
 import com.greglocaltime.glt.wear.data.WearLocation
 import com.greglocaltime.glt.wear.data.WearRepository
 import com.greglocaltime.glt.wear.data.WearState
+import com.greglocaltime.glt.wear.widget.GltWearWidget
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,8 +38,8 @@ class WearViewModel(
     private val repository: WearRepository,
     private val location: WearLocation?,
     private val clock: () -> Long = System::currentTimeMillis,
-    /** Called when anything the complication shows changes (offset, target, clock format). */
-    private val onComplicationDataChanged: () -> Unit = {},
+    /** Called when anything the complication/widget shows changes (offset, target, format, location). */
+    private val onComplicationDataChanged: suspend () -> Unit = {},
     /** The phone app's latest settings, or null without a phone. */
     private val fetchPhoneSettings: suspend () -> SyncedSettings? = { null },
     dayCheckIntervalMillis: Long = 60_000,
@@ -61,7 +62,7 @@ class WearViewModel(
         // Watch faces render GLT from the offset, so tell them when it (or the format) changes.
         viewModelScope.launch {
             repository.state
-                .map { Triple(it.offsetMinutes, it.targetSunsetMinutes, it.use24HourClock) }
+                .map { listOf(it.offsetMinutes, it.targetSunsetMinutes, it.use24HourClock, it.latitude, it.longitude) }
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { onComplicationDataChanged() }
@@ -107,7 +108,10 @@ class WearViewModel(
                 WearViewModel(
                     repository = WearRepository.create(app),
                     location = WearLocation(app),
-                    onComplicationDataChanged = { GltComplicationService.requestUpdate(app) },
+                    onComplicationDataChanged = {
+                        GltComplicationService.requestUpdate(app)
+                        GltWearWidget.updateAll(app)
+                    },
                     fetchPhoneSettings = { PhoneSettings.fetch(app) },
                 )
             }

@@ -18,7 +18,37 @@ Greg's order: widget sizes ✅ → lock-screen widget ✅ (code; real-device che
 4. 🟡 **Phone → watch settings sync** (Wearable Data Layer): target sunset, 12/24 h and the
    phone's location (Greg 2026-11-16: "watch on phone location is good"). Unit-tested; **not yet
    seen working end-to-end** (see below).
-5. ⬜ Then a Wear widget (Glance Wear / Remote Compose; still alpha, see the `wear-widgets` skill).
+5. ✅ **Wear widget** (Glance Wear / Remote Compose, alpha): verified on the emulator
+   (2026-11-16), debug and release. See "Wear widget" below.
+
+### Wear widget (2026-11-16)
+
+- `wear/.../widget/GltWearWidget.kt`: `GltWearWidgetService` (+ `@AssociateWithGlanceWearWidget`),
+  `GltWearWidget.provideWidgetData` reads `WearRepository` (refreshing the offset), builds a
+  `GltWidgetModel`, returns `document(model)`. Content: eyebrow "SUNSET 8:00 PM", big GLT time
+  (+ AM/PM), LARGE adds coordinates and offset; static dusk→ink gradient; tap opens the app.
+- **The time ticks on the host:** a Remote Compose expression over `RemoteTimeVariables.minuteOfDay`
+  and `utcOffsetSeconds` (local − UTC offset + GLT whole-minute offset, mod 1440). Verified
+  flipping 6:06 → 6:07 on the minute with the app not running, and the UTC-offset sign on an
+  EST emulator. Only public APIs: `RemoteContext.FLOAT_*` ids and `RemoteFloat op Float` operators
+  are `@RestrictTo` (lint error) — use `RemoteTimeVariables` and `x op 1f.rf`.
+- Updates: `GltWearWidget.updateAll` (wraps `triggerUpdateAll`, logs failures) is called with the
+  complication refresh from `WearViewModel` (offset/target/format/location change) and
+  `PhoneSettings.apply`.
+- Manifest service with `BIND_TILE_PROVIDER` + `BIND_WIDGET_PROVIDER`; `res/xml/glt_widget_info.xml`
+  (SMALL + LARGE, preferred LARGE); picker PNGs `res/drawable-nodpi/glt_widget_preview_{small,large}.png`
+  (448×168, 464×288) rendered from `GltWidgetCatalogPreview` (`GltWearWidgetPreviews.kt`, fixed
+  Baltimore data). Re-render and replace them if the layout changes.
+- Emulator: `android run --type=WEAR_WIDGET --apks=<debug apk> --activity=<service>` adds it
+  (debug builds only; the debug surface rejects release builds — add via the carousel instead).
+  Only the SMALL container was seen on the emulator; LARGE only in previews.
+- Versions: glance-wear 1.0.0-alpha22, compose-remote 1.0.0-alpha23, wear-compose-remote-material3
+  1.0.0-alpha15.
+
+### Long complication
+
+Not verifiable on the emulator: its only faces (Offhand, Perfunctory, Superficial) have no
+LONG_TEXT slot. Check on a real watch face with a wide slot.
 
 ### Settings sync (2026-11-16)
 
@@ -122,7 +152,9 @@ Build status (2026-11-16, after the ambient fix): `:wear:assembleDebug` ✓, `:w
 1. Greg: pair the emulators (or real devices) and check sync end-to-end (see above), including
    that a manual location on the phone moves the watch.
 2. Greg: review/publish the privacy-policy edit (see above).
-3. Then: Wear widget (Glance Wear). The `wear-widgets` skill has the setup; it's alpha.
+3. On real devices also check: the LARGE widget, the long complication, the release builds.
+4. Before Play: a release signing config, Wear screenshots, "Wear OS" + complication/widget
+   mentioned in the store listing (Play's top Wear rejection reasons).
 
 <!-- old step list, superseded:
 4. Then: Data Layer sync of phone settings (target sunset, clock format; decide whether the

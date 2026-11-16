@@ -59,6 +59,15 @@ dependencies {
     // Wearable Data Layer: receives the phone's sunset target and clock format.
     implementation(libs.play.services.wearable)
     implementation(libs.kotlinx.coroutines.play.services)
+    // Wear widget: Glance Wear + Remote Compose (alpha).
+    implementation(libs.androidx.glance.wear)
+    implementation(libs.androidx.glance.wear.core)
+    implementation(libs.androidx.glance.wear.tooling.preview)
+    implementation(libs.androidx.compose.remote.creation.compose)
+    implementation(libs.androidx.compose.remote.creation)
+    implementation(libs.androidx.compose.remote.core)
+    implementation(libs.androidx.compose.remote.tooling.preview)
+    implementation(libs.androidx.wear.compose.remote.material3)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     debugImplementation(libs.androidx.compose.ui.tooling)

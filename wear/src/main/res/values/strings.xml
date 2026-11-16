@@ -6,5 +6,7 @@
     <string name="eyebrow">Sunset %1$s</string>
     <string name="offset_value">%1$+.2fh</string>
     <string name="time_placeholder">--:--</string>
+    <string name="widget_label">Greg Local Time</string>
+    <string name="widget_description">The time where sunset is always at the same hour</string>
     <string name="location_denied">Location off · using default</string>
 </resources>

@@ -30,7 +30,23 @@
             </intent-filter>
         </activity>
 
-        <!-- The phone app's sunset target and clock format (Wearable Data Layer). -->
+        <!--
+            Wear widget (Glance Wear, alpha). The GLT time is a Remote Compose expression over the
+            host's clock, so it ticks without the app; the app pushes a new document on changes.
+        -->
+        <service
+            android:name=".widget.GltWearWidgetService"
+            android:exported="true"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.glance.wear.action.BIND_WIDGET_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.glance.wear.widget.provider"
+                android:resource="@xml/glt_widget_info" />
+        </service>
+
+        <!-- The phone app's sunset target, clock format and location (Wearable Data Layer). -->
         <service
             android:name=".data.PhoneSettingsListenerService"
             android:exported="true">

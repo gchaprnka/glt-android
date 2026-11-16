@@ -11,6 +11,7 @@ import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import com.greglocaltime.glt.core.SyncedSettings
 import com.greglocaltime.glt.wear.complication.GltComplicationService
+import com.greglocaltime.glt.wear.widget.GltWearWidget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
@@ -52,12 +53,13 @@ object PhoneSettings {
         null
     }
 
-    /** Saves [settings], recomputes the offset for a new target, and refreshes watch faces. */
+    /** Saves [settings], recomputes the offset for a new target, and refreshes watch faces and widgets. */
     suspend fun apply(context: Context, settings: SyncedSettings) {
         val repository = WearRepository.create(context)
         repository.setSyncedSettings(settings)
         repository.refreshOffsetIfNeeded(System.currentTimeMillis())
         GltComplicationService.requestUpdate(context)
+        GltWearWidget.updateAll(context)
     }
 }
 

@@ -74,6 +74,42 @@ class WearRepositoryTest {
     }
 
     @Test
+    fun phoneLocationReplacesWatchFixAndBlocksLaterOnes() = runBlocking {
+        repository.setLocation(51.5, -0.12) // watch's own fix (London)
+        repository.setSyncedSettings(SyncedSettings(20 * 60, null, -33.87, 151.21))
+        assertEquals(-33.87, state().latitude, 0.0)
+        assertEquals(true, state().fromPhone)
+
+        repository.setLocation(51.5, -0.12) // a later watch fix is ignored
+        assertEquals(-33.87, state().latitude, 0.0)
+        assertEquals(151.21, state().longitude, 0.0)
+    }
+
+    @Test
+    fun phoneLocationUsesTheReAnchorRule() = runBlocking {
+        repository.refreshOffsetIfNeeded(now) // Baltimore
+        repository.setSyncedSettings(SyncedSettings(20 * 60, null, -33.87, 151.21))
+        assertNull("different zone: offset dropped", state().offsetMinutes)
+        val s = repository.refreshOffsetIfNeeded(now)
+        assertEquals(offset(-33.87, 151.21, null, 20 * 60), s.offsetMinutes!!, 0.0)
+
+        // Same zone (Sydney → Canberra): old offset kept as anchor, today's invalidated.
+        repository.setSyncedSettings(SyncedSettings(20 * 60, null, -35.28, 149.13))
+        assertEquals(s.offsetMinutes, state().offsetMinutes!!, 0.0)
+        assertNull(state().offsetUtcEpochDay)
+    }
+
+    @Test
+    fun itemWithoutLocationHandsLocationBackToWatch() = runBlocking {
+        repository.setSyncedSettings(SyncedSettings(20 * 60, null, -33.87, 151.21))
+        repository.setSyncedSettings(SyncedSettings(20 * 60, null))
+        assertEquals(false, state().fromPhone)
+        assertEquals("keeps last coordinates until a fix", -33.87, state().latitude, 0.0)
+        repository.setLocation(51.5, -0.12)
+        assertEquals(51.5, state().latitude, 0.0)
+    }
+
+    @Test
     fun locationRulesStillApply() = runBlocking {
         repository.refreshOffsetIfNeeded(now)
         repository.setLocation(-33.87, 151.21)

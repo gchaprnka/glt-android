@@ -53,18 +53,33 @@ class GltViewModelTest {
     }
 
     @Test
-    fun sendsTargetAndClockFormatToWatchOnStartAndChangeOnly() {
+    fun sendsSettingsToWatchOnStartAndChangeOnly() {
         val vm = newViewModel()
-        assertEquals(listOf(SyncedSettings(20 * 60, null)), watchSent) // catch-up at start
+        // Catch-up at start; the default location isn't sent.
+        assertEquals(listOf(SyncedSettings(20 * 60, null)), watchSent)
 
         vm.setTargetSunsetMinutes(19 * 60 + 30)
         vm.setUse24HourClock(true)
-        // Location, offset and place-name changes aren't sent.
         vm.setManualLocation(-33.87, 151.21)
         assertEquals(
-            listOf(SyncedSettings(20 * 60, null), SyncedSettings(19 * 60 + 30, null), SyncedSettings(19 * 60 + 30, true)),
+            listOf(
+                SyncedSettings(20 * 60, null),
+                SyncedSettings(19 * 60 + 30, null),
+                SyncedSettings(19 * 60 + 30, true),
+                SyncedSettings(19 * 60 + 30, true, -33.87, 151.21),
+            ),
             watchSent,
         )
+        // Offset and place-name updates (which followed the location change) aren't re-sent.
+        assertEquals(4, watchSent.size)
+    }
+
+    @Test
+    fun sendsGpsLocationToWatch() {
+        location.location = Coordinates(51.5, -0.12)
+        val vm = newViewModel()
+        vm.refreshLocation(userInitiated = false)
+        assertEquals(SyncedSettings(20 * 60, null, 51.5, -0.12), watchSent.last())
     }
 
     @Test

@@ -114,7 +114,7 @@ fun WearClockContent(ui: WearUiState, nowMillis: Long, use24Hour: Boolean, ambie
             val clock = offset?.let { formatGltTime(nowMillis, displayOffsetMinutes(it, ambient), use24Hour) }
             GltTime(clock, showSeconds = !ambient, shadow = shadow)
             Text(
-                text = if (ui.permissionDenied && !s.fromDevice) {
+                text = if (ui.permissionDenied && !s.fromDevice && !s.fromPhone) {
                     stringResource(R.string.location_denied)
                 } else {
                     formatCoordinates(s.latitude, s.longitude)

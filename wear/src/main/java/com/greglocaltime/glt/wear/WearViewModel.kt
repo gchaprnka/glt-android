@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -81,6 +82,8 @@ class WearViewModel(
                 return@launch
             }
             permissionDenied.value = false
+            // The phone's location wins; don't spend battery on a fix that would be ignored.
+            if (repository.state.first().fromPhone) return@launch
             location.current()?.let { repository.setLocation(it.latitude, it.longitude) }
         }
     }

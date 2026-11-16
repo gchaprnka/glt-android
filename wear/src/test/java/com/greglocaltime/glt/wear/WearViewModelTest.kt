@@ -59,6 +59,20 @@ class WearViewModelTest {
     }
 
     @Test
+    fun usesPhoneLocationOnStart() {
+        val vm = newViewModel(SyncedSettings(20 * 60, null, -33.87, 151.21))
+        val s = vm.uiState.value.state
+        assertEquals(-33.87, s.latitude, 0.0)
+        assertEquals(true, s.fromPhone)
+        assertEquals(GltCalculator.epochDayOf(now), s.offsetUtcEpochDay)
+        assertEquals(
+            GltCalculator().offsetMinutes(now, -33.87, 151.21, null),
+            s.offsetMinutes!!,
+            0.0,
+        )
+    }
+
+    @Test
     fun formatOnlyChangeRefreshesComplication() {
         newViewModel()
         val before = complicationUpdates

@@ -56,7 +56,7 @@ class GltViewModel(
     private val dayCheckIntervalMillis: Long = 30_000,
     /** Called when anything the home-screen widget shows changes (location, target, offset, format, name). */
     private val onDisplayedSettingsChanged: () -> Unit = {},
-    /** Sends the sunset target and clock format to the watch app (not the location). */
+    /** Sends the sunset target, clock format and (once it's not the default) location to the watch app. */
     private val watchPublisher: WatchSettingsPublisher = WatchSettingsPublisher {},
 ) : ViewModel() {
 
@@ -83,10 +83,10 @@ class GltViewModel(
                 .drop(1)
                 .collect { onDisplayedSettingsChanged() }
         }
-        // Keep the watch app in step: at start (catch-up) and whenever the target or format changes.
+        // Keep the watch app in step: at start (catch-up) and whenever target, format or location change.
         viewModelScope.launch {
             repository.settings
-                .map { SyncedSettings(it.targetSunsetMinutes, it.use24HourClock) }
+                .map { it.toSyncedSettings() }
                 .distinctUntilChanged()
                 .collect { watchPublisher.publish(it) }
         }
@@ -103,6 +103,17 @@ class GltViewModel(
     }
 
     fun hasLocationPermission(): Boolean = locationProvider.hasPermission()
+
+    /** The default (Baltimore) location isn't sent: the watch then uses its own. */
+    private fun GltSettings.toSyncedSettings(): SyncedSettings {
+        val hasLocation = locationSource != LocationSource.DEFAULT
+        return SyncedSettings(
+            targetSunsetMinutes,
+            use24HourClock,
+            latitude.takeIf { hasLocation },
+            longitude.takeIf { hasLocation },
+        )
+    }
 
     /**
      * Look up the device location and use it for GLT.

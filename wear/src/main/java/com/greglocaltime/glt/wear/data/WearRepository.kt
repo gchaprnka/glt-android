@@ -2,6 +2,7 @@ package com.greglocaltime.glt.wear.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
@@ -21,14 +22,17 @@ import kotlinx.coroutines.flow.map
 import java.io.IOException
 
 /**
- * What the watch knows: its own location, plus the sunset target and clock format synced from the
- * phone app ([SyncedSettings]; defaults until a phone sends them).
+ * What the watch knows: the sunset target, clock format and location synced from the phone app
+ * ([SyncedSettings]; defaults until a phone sends them). The watch's own location fix is used only
+ * while the phone hasn't sent a location.
  */
 data class WearState(
     val latitude: Double = DEFAULT_LATITUDE,
     val longitude: Double = DEFAULT_LONGITUDE,
-    /** False until the watch has had a location fix (Baltimore is the web app's default). */
+    /** True once the watch has had its own location fix (Baltimore is the web app's default). */
     val fromDevice: Boolean = false,
+    /** The location is the phone's; the watch's own fixes are ignored while this is true. */
+    val fromPhone: Boolean = false,
     /** Last computed offset; kept across location/target changes as the branch anchor. */
     val offsetMinutes: Double? = null,
     /** UTC day [offsetMinutes] is valid for; null means "recompute now". */
@@ -54,34 +58,51 @@ class WearRepository(private val store: DataStore<Preferences>) {
         .map { it.toState() }
         .distinctUntilChanged()
 
-    /**
-     * Same rule as the phone app: a new location invalidates today's offset; within the same
-     * nominal zone the old offset stays as the branch anchor, across zones it's dropped.
-     */
+    /** The watch's own fix. Ignored while the phone's location is in use (checked atomically). */
     suspend fun setLocation(latitude: Double, longitude: Double) {
         store.edit { p ->
+            if (p[FROM_PHONE] == true) return@edit
             p[FROM_DEVICE] = true
-            val oldLat = p[LATITUDE] ?: WearState.DEFAULT_LATITUDE
-            val oldLon = p[LONGITUDE] ?: WearState.DEFAULT_LONGITUDE
-            if (latitude == oldLat && longitude == oldLon) return@edit
-            if (GltCalculator.nominalZoneOffsetMinutes(oldLon) != GltCalculator.nominalZoneOffsetMinutes(longitude)) {
-                p.remove(OFFSET)
-            }
-            p[LATITUDE] = latitude
-            p[LONGITUDE] = longitude
-            p.remove(OFFSET_DAY)
+            p.moveTo(latitude, longitude)
         }
     }
 
     /**
-     * The phone's sunset target and clock format. As on the phone, a new target makes today's
-     * offset stale (it records the target it was made for) but keeps it as the anchor.
+     * The phone's settings. As on the phone, a new target makes today's offset stale (it records
+     * the target it was made for) but keeps it as the anchor. A phone location replaces the watch's
+     * own; an item without one hands location back to the watch (it keeps the last coordinates
+     * until its next fix).
      */
     suspend fun setSyncedSettings(settings: SyncedSettings) {
         store.edit { p ->
             p[TARGET] = settings.targetSunsetMinutes
             p[CLOCK_FORMAT] = settings.clockFormatCode
+            val lat = settings.latitude
+            val lon = settings.longitude
+            if (lat != null && lon != null) {
+                p[FROM_PHONE] = true
+                p.moveTo(lat, lon)
+            } else {
+                p[FROM_PHONE] = false
+            }
         }
+    }
+
+    /**
+     * Same rule as the phone app: a new location invalidates today's offset; within the same
+     * nominal zone the old offset stays as the branch anchor, across zones it's dropped.
+     */
+    private fun MutablePreferences.moveTo(latitude: Double, longitude: Double) {
+        val p = this
+        val oldLat = p[LATITUDE] ?: WearState.DEFAULT_LATITUDE
+        val oldLon = p[LONGITUDE] ?: WearState.DEFAULT_LONGITUDE
+        if (latitude == oldLat && longitude == oldLon) return
+        if (GltCalculator.nominalZoneOffsetMinutes(oldLon) != GltCalculator.nominalZoneOffsetMinutes(longitude)) {
+            p.remove(OFFSET)
+        }
+        p[LATITUDE] = latitude
+        p[LONGITUDE] = longitude
+        p.remove(OFFSET_DAY)
     }
 
     /** Computes and saves today's offset if missing or stale, and returns the up-to-date state. */
@@ -115,6 +136,7 @@ class WearRepository(private val store: DataStore<Preferences>) {
             latitude = this[LATITUDE] ?: WearState.DEFAULT_LATITUDE,
             longitude = this[LONGITUDE] ?: WearState.DEFAULT_LONGITUDE,
             fromDevice = this[FROM_DEVICE] ?: false,
+            fromPhone = this[FROM_PHONE] ?: false,
             offsetMinutes = this[OFFSET],
             // Only valid for the target it was computed for (offsets saved before sync existed
             // were made for the default target).
@@ -128,6 +150,7 @@ class WearRepository(private val store: DataStore<Preferences>) {
         private val LATITUDE = doublePreferencesKey("latitude")
         private val LONGITUDE = doublePreferencesKey("longitude")
         private val FROM_DEVICE = booleanPreferencesKey("from_device")
+        private val FROM_PHONE = booleanPreferencesKey("from_phone")
         private val OFFSET = doublePreferencesKey("offset_minutes")
         private val OFFSET_DAY = longPreferencesKey("offset_utc_epoch_day")
         private val OFFSET_TARGET = intPreferencesKey("offset_target_minutes")

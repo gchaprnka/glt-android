@@ -15,19 +15,26 @@ Greg's order: widget sizes ✅ → lock-screen widget ✅ (code; real-device che
 1. ✅ **`:core` module** (committed `7d8a72f`, pushed): shared plain-Kotlin code for phone + watch.
 2. ✅ **`:wear` app**: verified on the Wear OS 7.0 emulator (2026-11-16), see below.
 3. ✅ **Complication**: verified on the emulator's default face ("Offhand").
-4. 🟡 **Phone → watch settings sync** (Wearable Data Layer): target sunset + 12/24 h. Location is
-   NOT synced (watch keeps its own; open question for Greg). Unit-tested; **not yet seen working
-   end-to-end** (see below).
+4. 🟡 **Phone → watch settings sync** (Wearable Data Layer): target sunset, 12/24 h and the
+   phone's location (Greg 2026-11-16: "watch on phone location is good"). Unit-tested; **not yet
+   seen working end-to-end** (see below).
 5. ⬜ Then a Wear widget (Glance Wear / Remote Compose; still alpha, see the `wear-widgets` skill).
 
 ### Settings sync (2026-11-16)
 
-- `:core` `SyncedSettings`: path `/glt/settings`, keys `target_sunset_minutes` (Int) and
-  `clock_format` (Int: 0 = follow device, 12, 24, since DataMap has no nullable boolean);
-  `fromValues` rejects a missing/out-of-range target.
+- `:core` `SyncedSettings`: path `/glt/settings`, keys `target_sunset_minutes` (Int),
+  `clock_format` (Int: 0 = follow device, 12, 24, since DataMap has no nullable boolean), and
+  `latitude`/`longitude` (Double, left out while the phone is on the default Baltimore location);
+  `fromValues` rejects a missing/out-of-range target and drops an incomplete/invalid location.
+- **Location rule:** a phone location (GPS or manual) always wins; the watch's own fixes are
+  ignored (atomically, inside the DataStore edit) and not even requested while `fromPhone`. An item
+  without a location hands location back to the watch (keeps the last coordinates until its next
+  fix). Phone locations use the same re-anchor rule (`moveTo`). The phone only gets a new fix when
+  its app is opened, so a watch away from the phone can show a stale place until then.
 - Phone: `watch/WatchSettingsPublisher.kt` (`DataLayerWatchSettingsPublisher`: urgent
   `putDataItem`, failures only logged at debug, tag `GltWatchSync`). `GltViewModel` publishes
-  `(target, use24HourClock)` at start (catch-up) and on change; location/offset/name changes aren't sent.
+  `(target, use24HourClock, location unless DEFAULT)` at start (catch-up) and on change;
+  offset/place-name changes aren't sent.
 - Watch: `data/PhoneSettings.kt`: `PhoneSettingsListenerService` (manifest: `DATA_CHANGED`,
   `wear://*/glt/settings`) saves settings, recomputes the offset, refreshes complications;
   `PhoneSettings.fetch` pulls the latest item when the app opens (`WearViewModel`).
@@ -36,15 +43,17 @@ Greg's order: widget sizes ✅ → lock-screen widget ✅ (code; real-device che
   target count as made for 20:00). Screen + complication use the synced format, else the watch's own.
 - Deps: `play-services-wearable` 20.0.1 + `kotlinx-coroutines-play-services` (both apps). This is
   the first Play-services dependency in the phone app (location still doesn't use Play services).
-- Tests: core `SyncedSettingsTest` 3, app `GltViewModelTest` +1, wear `WearRepositoryTest` 5,
-  `WearViewModelTest` 3. Totals: core 37, app 39, wear 11.
+- Tests: core `SyncedSettingsTest` 5, app `GltViewModelTest` +2, wear `WearRepositoryTest` 8,
+  `WearViewModelTest` 4. Totals: core 39, app 40, wear 15.
 - On the emulator: the new watch build runs fine with no phone (defaults, no crash).
   **End-to-end not checked**: the phone AVD has no Wear OS companion app (needs a Play Store
   sign-in, Greg's step). To test: install the Wear OS app on the phone, pair with Android Studio's
   Device Manager → "Pair Wearable", install both debug APKs (same debug key, so the Data Layer
   accepts them), change the target / 24 h on the phone, and check the watch app + complication.
-- Privacy: only the target and clock format go between Greg's own devices (via Play services);
-  no location, so no policy change.
+- Privacy: the phone's location now goes to the user's own watch via Google Play services'
+  Data Layer (Bluetooth/Wi-Fi, or Google's encrypted cloud relay when not nearby). **Open item:**
+  consider one sentence in the Android part of `privacy.html` ("If you use the watch app, your
+  phone sends its location to your watch through Google Play services"). Not edited yet.
 
 ### Wear files (committed as WIP on 2026-11-16, see the latest commit)
 
@@ -105,8 +114,9 @@ Build status (2026-11-16, after the ambient fix): `:wear:assembleDebug` ✓, `:w
 
 ### Next steps for Wear
 
-1. Greg: pair the emulators (or real devices) and check sync end-to-end (see above).
-2. Decide whether the watch should follow the phone's location (e.g. only a manual one).
+1. Greg: pair the emulators (or real devices) and check sync end-to-end (see above), including
+   that a manual location on the phone moves the watch.
+2. Privacy-policy sentence about phone → watch location (see above).
 3. Then: Wear widget (Glance Wear). The `wear-widgets` skill has the setup; it's alpha.
 
 <!-- old step list, superseded:
@@ -212,7 +222,8 @@ FormattingTest, example test: 38 total.
     the saved location. Static picker previews; neutral "GLT" loading layout (no TextClock, which
     would show device time before the zone is set).
 11. **Lock screen:** hide place/coordinates on the keyguard.
-12. **Wear:** standalone (own location) for now; same applicationId as the phone; non-scrolling
+12. **Wear:** follows the phone's target, 12/24 h and location (Data Layer); own location only
+    without a phone location; same applicationId as the phone; non-scrolling
     clock screen with auto-sized time; ambient = black/no sky/no seconds; complication uses a
     time-format text in the GLT zone so the face ticks it.
 13. **Dependencies:** DataStore 1.3.0, lifecycle 2.11.0, core-ktx 1.19.1, coroutines-test 1.11.0,

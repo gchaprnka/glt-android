@@ -8,7 +8,7 @@ import com.greglocaltime.glt.core.SyncedSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
-/** Sends the settings the watch app follows (sunset target, clock format). */
+/** Sends the settings the watch app follows (sunset target, clock format, location). */
 fun interface WatchSettingsPublisher {
     suspend fun publish(settings: SyncedSettings)
 }
@@ -26,6 +26,9 @@ class DataLayerWatchSettingsPublisher(context: Context) : WatchSettingsPublisher
         val request = PutDataMapRequest.create(SyncedSettings.PATH).apply {
             dataMap.putInt(SyncedSettings.KEY_TARGET, settings.targetSunsetMinutes)
             dataMap.putInt(SyncedSettings.KEY_CLOCK_FORMAT, settings.clockFormatCode)
+            // Left out (not zero) while the phone is on the default location.
+            settings.latitude?.let { dataMap.putDouble(SyncedSettings.KEY_LATITUDE, it) }
+            settings.longitude?.let { dataMap.putDouble(SyncedSettings.KEY_LONGITUDE, it) }
         }.asPutDataRequest().setUrgent()
         try {
             dataClient.putDataItem(request).await()

@@ -21,9 +21,10 @@ android {
 
     buildTypes {
         release {
+            // Full R8. (The template's experimental packageScope produced a release build that
+            // crashed at launch with IllegalAccessError in kotlin.sequences.)
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
     }

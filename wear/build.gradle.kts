@@ -17,15 +17,19 @@ android {
         applicationId = "com.greglocaltime.glt"
         minSdk = 30 // Wear OS 3+
         targetSdk = 37
-        versionCode = 1
+        // Must be unique across the phone and watch APKs (same applicationId on Play). Scheme from
+        // the Wear packaging guide: [targetSdk 2][version 3][release 2][watch build 2], so 1.0 is
+        // 37 100 00 01. The phone app counts up from 1 and can never reach this range.
+        versionCode = 371_000_001
         versionName = "1.0"
     }
 
     buildTypes {
         release {
+            // Full R8. (The template's experimental packageScope produced a release build that
+            // crashed at launch with IllegalAccessError in kotlin.sequences.)
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
     }

@@ -51,6 +51,7 @@ import com.greglocaltime.glt.wear.theme.GltWearTheme
 import com.greglocaltime.glt.wear.theme.Ink
 import com.greglocaltime.glt.wear.theme.Paper
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 /** Where the horizon sits on the round screen (lower than the phone's 62 % to leave room above). */
 private const val HORIZON_Y = 0.7f
@@ -109,7 +110,7 @@ fun WearClockContent(ui: WearUiState, nowMillis: Long, use24Hour: Boolean, ambie
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val clock = offset?.let { formatGltTime(nowMillis, it, use24Hour) }
+            val clock = offset?.let { formatGltTime(nowMillis, displayOffsetMinutes(it, ambient), use24Hour) }
             GltTime(clock, showSeconds = !ambient, shadow = shadow)
             Text(
                 text = if (ui.permissionDenied && !s.fromDevice) {
@@ -133,6 +134,15 @@ fun WearClockContent(ui: WearUiState, nowMillis: Long, use24Hour: Boolean, ambie
         }
     }
 }
+
+/**
+ * Ambient only redraws on the device's minute tick, but GLT minutes change at UTC + offset, which
+ * is usually mid-minute (+11.39 h = +11:23:24, so at :36). With the exact offset the ambient clock
+ * would lag up to a minute. Rounding to whole minutes (like the complication's zone) makes GLT
+ * change on the tick, within 30 s of exact. Interactive keeps the exact offset (it shows seconds).
+ */
+internal fun displayOffsetMinutes(offsetMinutes: Double, ambient: Boolean): Double =
+    if (ambient) offsetMinutes.roundToInt().toDouble() else offsetMinutes
 
 /**
  * "3:42" big (auto-sized to fit, so it never forces scrolling at large font sizes), with smaller

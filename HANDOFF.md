@@ -6,15 +6,15 @@ Greg Local Time (GLT) is a clock where sunset is always at a fixed time (default
 This repo is the Android app (phone + Wear OS). The website at `~/Documents/GitHub/Greg-local-time`
 (`index.html`) is the reference implementation. Its `privacy.html` also covers the iPhone app.
 
-## ▶ Where to pick up: Wear OS (in progress: committed, NOT yet run on a device)
+## ▶ Where to pick up: Wear OS (app + complication verified on the emulator; next: Data Layer sync)
 
 Greg's order: widget sizes ✅ → lock-screen widget ✅ (code; real-device check pending) → **Wear OS**.
 
 ### Wear plan (agreed with Greg 2026-11-15)
 
 1. ✅ **`:core` module** (committed `7d8a72f`, pushed): shared plain-Kotlin code for phone + watch.
-2. 🟡 **`:wear` app** (written, builds, previews rendered; committed as WIP; **not yet run on an emulator**).
-3. 🟡 **Complication** (written, builds; committed as WIP; **not run**).
+2. ✅ **`:wear` app**: verified on the Wear OS 7.0 emulator (2026-11-16), see below.
+3. ✅ **Complication**: verified on the emulator's default face ("Offhand").
 4. ⬜ Later: phone → watch settings sync (Wearable Data Layer: target sunset, 12/24 h, maybe
    location), then a Wear widget (Glance Wear / Remote Compose; still alpha, see the `wear-widgets` skill).
 
@@ -55,31 +55,42 @@ Greg's order: widget sizes ✅ → lock-screen widget ✅ (code; real-device che
   sunset-gradient background, `xml/backup_rules.xml` + `data_extraction_rules.xml` (exclude the
   location file, like the phone).
 
-Build status (2026-11-16, after the last edit): `:wear:assembleDebug` ✓, `:wear:lintDebug` ✓
-(the monochrome-icon warning is fixed), `:core:test` 34 ✓, `:app:testDebugUnitTest` 38 ✓.
-No `:wear` unit tests yet (good candidates: `WearRepository` re-anchor/refresh with an
-in-memory DataStore, like the phone's `GltViewModelTest`).
+Build status (2026-11-16, after the ambient fix): `:wear:assembleDebug` ✓, `:wear:lintDebug` ✓,
+`:core:test` 34 ✓, `:app:testDebugUnitTest` 38 ✓, `:wear:testDebugUnitTest` 3 ✓.
+
+### Emulator check (2026-11-16, AVD `Wear_Large_Round_API_37.0`)
+
+- Launch with default Baltimore: GLT 6:54 AM at 08:47 UTC, offset -1.88 h ✓.
+- `adb emu geo fix 151.21 -33.87` + relaunch → 33.86°S (coarse fuzzing), +11.39 h, GLT 8:11 PM
+  at 08:48 UTC, sun on the horizon just after sunset ✓ (re-anchor works, no -12.59 h).
+  The fix can arrive after the app's one-shot request on first boot; a relaunch picks it up.
+- Ambient (`input keyevent KEYCODE_SLEEP`): black, no sky/seconds, dim text ✓.
+  **Bug found and fixed:** ambient redraws only on the device minute, but GLT minutes roll over
+  mid-minute (+11:23:24 → at :36), so the ambient clock lagged up to a minute. Ambient now uses
+  the whole-minute offset (`displayOffsetMinutes`, same rounding as the complication zone);
+  verified it flips 8:18 → 8:19 on the device tick. Test: `wear/src/test/.../DisplayOffsetTest`.
+  After ~1 min in ambient the system returns to the watch face (normal for non-ongoing apps).
+- Complication: long-press face → pencil → swipe to the slots page → tap a slot → scroll the
+  list to "Greg Local Time". Shows sun icon + "8:15", correct for the rounded offset; ticked
+  8:14 → 8:15 on the face; tap opens `WearActivity` ✓. Only SHORT_TEXT seen (the face's slots);
+  LONG_TEXT not exercised.
 
 ### Next steps for Wear
 
-1. **Get a Wear OS emulator**. None exists yet.
-   `android emulator create --list-profiles` offers no Wear profile. `android sdk list --all`
-   output was saved to `/tmp/glt-sdk-list.txt` (663 lines, may be gone); find the Wear OS system
-   image there (e.g. `system-images;android-36;android-wear;arm64-v8a` or similar), install it with
-   `android sdk install <pkg>`, then create the AVD (Android Studio Device Manager is the easy
-   route; no `avdmanager`/cmdline-tools are installed).
-2. On the watch emulator: install `wear/build/outputs/apk/debug/wear-debug.apk`, grant coarse
-   location (`pm grant`), `adb emu geo fix 151.21 -33.87`, check: GLT time correct, sky/sun,
-   ambient (`adb shell input keyevent KEYCODE_SLEEP` or the emulator's ambient toggle),
-   the complication on a watch face (long-press face → customise → pick "Greg Local Time"),
-   and that it ticks and shows the right time.
-3. Fix whatever the emulator shows, commit + push (Greg wants each stage working and committed
-   before the next; the current commit is explicitly WIP/untested on a device).
+1. Data Layer sync of phone settings (target sunset, clock format; decide whether the
+   watch should use the phone's location / manual location). Privacy policy: the watch uses
+   location only on-device and sends nothing, so no policy change is needed for this stage.
+   A synced manual location would still be on-device only.
+2. Then: Wear widget (Glance Wear). The `wear-widgets` skill has the setup; it's alpha.
+3. Nice to have: `WearRepository` unit tests (re-anchor/refresh with an in-memory DataStore).
+
+<!-- old step list, superseded:
 4. Then: Data Layer sync of phone settings (target sunset, clock format; decide whether the
    watch should use the phone's location / manual location). Privacy policy: the watch uses
    location only on-device and sends nothing, so no policy change is needed for this stage.
    A synced manual location would still be on-device only.
 5. Then: Wear widget (Glance Wear). The `wear-widgets` skill has the setup; it's alpha.
+-->
 
 ## Current state (phone)
 
@@ -108,7 +119,8 @@ in-memory DataStore, like the phone's `GltViewModelTest`).
 
 | Commit | What |
 |---|---|
-| (latest) | WIP: Wear OS app + complication (builds; not yet run on a device) |
+| (latest) | Wear: ambient GLT on whole minutes; emulator-verified app + complication |
+| `aa4f206` | WIP: Wear OS app + complication |
 | `7d8a72f` | Extract shared `:core` module for the watch app |
 | `135d728` | Lock-screen widget category; hide place/coordinates on the keyguard |
 | `0838419` | Widget sizes: wide (4×1) and large layouts, GLT wide entry, loading layout |
@@ -204,7 +216,11 @@ FormattingTest, example test: 38 total.
   crash-report dialog otherwise blocks boot). Kill emulator/adb by PID, never `pkill -f`
   (it kills the calling shell). If `adb` hangs, kill `pgrep -x adb` and `adb start-server` detached.
 - AVDs: `Medium_Phone_API_37.0` (main), `medium_tablet` (API 35 Play Store tablet, ~2.5 GB, made
-  for the lock-screen hub check; swipe lock enabled; can be deleted). No Wear AVD yet.
+  for the lock-screen hub check; swipe lock enabled; can be deleted), `Wear_Large_Round_API_37.0`
+  (Wear OS 7.0, `system-images/android-37.0/android-wear-signed/arm64-v8a`, 454×454 round). The
+  `android` CLI has no Wear profile, so its `config.ini` was hand-written in `~/.android/avd/`.
+- Wear: KEYCODE_HOME on the face opens the app list (BACK returns). `android layout --flat` lists
+  picker entries with centres; swipe slowly to scroll.
 - Launcher automation: long-press needs `motionevent DOWN`, ~1.5 s wait, `motionevent UP`; check the
   screen after every step (taps drift when menus close). Widget picker: home long-press →
   Widgets → search "Greg".

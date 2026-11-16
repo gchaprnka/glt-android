@@ -55,6 +55,16 @@ fun widgetUsesShortPlace(shape: WidgetShape, widthDp: Int): Boolean = when (shap
     else -> widthDp < 200
 }
 
+/**
+ * Whether to show the place name/coordinates. Not on the lock screen: anyone holding the locked
+ * phone could read where its owner is. [hostCategory] is the widget's
+ * `AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY` (a `AppWidgetProviderInfo.WIDGET_CATEGORY_*` value).
+ */
+fun widgetShowsPlace(hostCategory: Int): Boolean = hostCategory and WIDGET_CATEGORY_KEYGUARD == 0
+
+/** `AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD` (kept here so this file stays pure). */
+internal const val WIDGET_CATEGORY_KEYGUARD = 2
+
 private const val WIDE_MAX_HEIGHT_DP = 110
 private const val LARGE_MIN_WIDTH_DP = 250
 private const val LARGE_MIN_HEIGHT_DP = 220

@@ -18,6 +18,7 @@ import android.os.Bundle
 import android.text.format.DateFormat
 import android.util.Log
 import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.graphics.createBitmap
 import com.greglocaltime.glt.MainActivity
@@ -156,10 +157,16 @@ object GltWidget {
         val eyebrowRes =
             if (widgetUsesShortEyebrow(shape, widthDp)) R.string.widget_eyebrow_short else R.string.widget_eyebrow
         views.setTextViewText(R.id.widget_eyebrow, context.getString(eyebrowRes, target).uppercase())
-        val place = s.displayPlaceName?.let {
-            if (widgetUsesShortPlace(shape, widthDp)) it.substringBefore(", ") else it
+        val hostCategory = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY) ?: 0
+        if (widgetShowsPlace(hostCategory)) {
+            val place = s.displayPlaceName?.let {
+                if (widgetUsesShortPlace(shape, widthDp)) it.substringBefore(", ") else it
+            }
+            views.setTextViewText(R.id.widget_place, place ?: formatCoordinates(s.latitude, s.longitude))
+            views.setViewVisibility(R.id.widget_place, View.VISIBLE)
+        } else {
+            views.setViewVisibility(R.id.widget_place, View.GONE) // lock screen: don't reveal location
         }
-        views.setTextViewText(R.id.widget_place, place ?: formatCoordinates(s.latitude, s.longitude))
 
         if (shape == WidgetShape.LARGE) {
             // UTC (zone set in XML) and device-local clocks tick on their own; only formats and labels here.

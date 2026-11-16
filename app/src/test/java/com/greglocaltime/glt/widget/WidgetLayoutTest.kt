@@ -43,6 +43,15 @@ class WidgetLayoutTest {
     }
 
     @Test
+    fun placeIsHiddenOnTheLockScreen() {
+        assertEquals(android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD, WIDGET_CATEGORY_KEYGUARD)
+        assertTrue(widgetShowsPlace(1)) // WIDGET_CATEGORY_HOME_SCREEN
+        assertTrue(widgetShowsPlace(0)) // not reported yet
+        assertFalse(widgetShowsPlace(WIDGET_CATEGORY_KEYGUARD))
+        assertFalse(widgetShowsPlace(1 or WIDGET_CATEGORY_KEYGUARD))
+    }
+
+    @Test
     fun smallClockFormats() {
         assertEquals("HH:mm" to "HH:mm", smallClockFormats(true))
         assertEquals("h:mm a" to "h:mm a", smallClockFormats(false))

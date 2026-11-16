@@ -10,7 +10,7 @@ This repo is the Android app. The website at `~/Documents/GitHub/Greg-local-time
 
 - Branch `main`, in sync with `origin/main` (github.com/gchaprnka/glt-android).
 - Repo lives at `~/Developer/glt-android` (moved out of iCloud-synced `~/Documents`).
-- 70 unit tests pass; debug build and lint OK. Runs on the `Medium_Phone_API_37.0` emulator.
+- 71 unit tests pass; debug build and lint OK. Runs on the `Medium_Phone_API_37.0` emulator.
 - **Settings** (committed `764df1c`): gear → bottom sheet with manual lat/lon, "Use my location",
   sunset target (`TimePickerDialog`), 12/24-hour toggle. Verified on the emulator, including
   persistence across force-stop/relaunch.
@@ -23,6 +23,13 @@ This repo is the Android app. The website at `~/Documents/GitHub/Greg-local-time
   (stacked), WIDE (one row) or LARGE (3+ rows, adds UTC / local / offset). Checked on the
   emulator at 2×2, 4×1, 4×2 and 4×3: correct GLT time for Sydney, ticks on its own, sky/sun
   right, tap opens the app, settings changes show immediately, neutral "GLT" loading state.
+- **Lock-screen widget** (2026-11-15): both widgets declare `widgetCategory="home_screen|keyguard"`.
+  On the lock screen (`OPTION_APPWIDGET_HOST_CATEGORY` has KEYGUARD) the place name and
+  coordinates are hidden, since anyone holding the locked phone could read them; GLT, the eyebrow and
+  the sky stay. Unit-tested only: **not seen running**. The lock-screen hub ("Glanceable hub")
+  is behind the read-only `com.android.systemui.communal_hub` flag, which is off on both the
+  API 37 phone image and the API 35 Play Store *tablet* image (`user` builds, can't be overridden).
+  Needs a real device with "Widgets on lock screen" (e.g. Pixel Tablet / recent Pixel).
 - **Website extras** (2026-11-15): checked on the emulator: GPS fix in Sydney showed
   "Darlinghurst, New South Wales — 33.87°S, 151.21°E (GPS)" (Android gives the suburb), map link
   appeared and opens the browser, settings section renders with sharing off. Sharing itself was
@@ -137,8 +144,8 @@ plus the template example test.
 
 1. ~~Settings~~: done (`764df1c`).
 2. ~~Real clock screen~~: done (`0c670f0`).
-3. ~~Home-screen widget sizes~~: done. Next (Greg's order): lock-screen widget, then Wear OS
-   (the iPhone app has a watch app and complications).
+3. ~~Home-screen widget sizes~~: done. Lock-screen widget: code done, needs a real-device check
+   (see Current state). Then Wear OS (the iPhone app has a watch app and complications).
 4. ~~Website extras~~: done. **Before shipping:** review and publish the privacy-policy edit
    in the website repo, and do one real sharing test on a phone (then check map.html).
 5. **Play Data Safety form** (when publishing): location shared (approximate, optional,
@@ -160,6 +167,9 @@ plus the template example test.
   (`Showing crashdialog to get consent` in its log). Move `/tmp/android-$USER/emu-crash-*.db`
   aside and cold-boot with `-no-snapshot-load`. Kill emulator/adb by PID, not `pkill -f`
   (that matches and kills the calling shell too).
+- AVDs: `Medium_Phone_API_37.0` (main) and `medium_tablet` (API 35 Play Store tablet image,
+  created 2026-11-15 to look for the lock-screen hub; ~2.5 GB, delete if not needed). On the
+  tablet AVD a swipe lock was enabled (`locksettings set-disabled false`).
 - Emulator mock location: `adb emu geo fix <lon> <lat>` (e.g. `151.21 -33.87` for Sydney).
 - Tapping the permission dialog via adb is flaky (it animates in). Use
   `adb shell pm grant/revoke com.greglocaltime.glt android.permission.ACCESS_COARSE_LOCATION`

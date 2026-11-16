@@ -23,16 +23,22 @@ import java.io.IOException
 
 /**
  * What the watch knows: the sunset target, clock format and location synced from the phone app
- * ([SyncedSettings]; defaults until a phone sends them). The watch's own location fix is used only
- * while the phone hasn't sent a location.
+ * ([SyncedSettings]; defaults until a phone sends them), and the watch's own location fixes.
+ *
+ * Location rule: a location entered by hand on the phone always wins. Otherwise the newest fix wins,
+ * the phone's or the watch's; the watch only looks for its own fix once the phone's is over a day old
+ * ([SyncedSettings.phoneLocationWins]), since the phone only updates when its app is opened.
  */
 data class WearState(
     val latitude: Double = DEFAULT_LATITUDE,
     val longitude: Double = DEFAULT_LONGITUDE,
     /** True once the watch has had its own location fix (Baltimore is the web app's default). */
     val fromDevice: Boolean = false,
-    /** The location is the phone's; the watch's own fixes are ignored while this is true. */
+    /** The location is the phone's (see the class comment for when the watch's own fix replaces it). */
     val fromPhone: Boolean = false,
+    /** About the phone's location, when [fromPhone]. */
+    val phoneLocationManual: Boolean = false,
+    val phoneLocationFixMillis: Long? = null,
     /** Last computed offset; kept across location/target changes as the branch anchor. */
     val offsetMinutes: Double? = null,
     /** UTC day [offsetMinutes] is valid for; null means "recompute now". */
@@ -41,6 +47,15 @@ data class WearState(
     /** From the phone; null follows the watch's own 12/24 h setting. */
     val use24HourClock: Boolean? = null,
 ) {
+    /** Whether the watch should look up its own location now. */
+    fun needsOwnFix(nowMillis: Long): Boolean = !fromPhone ||
+        !SyncedSettings(
+            latitude = latitude,
+            longitude = longitude,
+            locationManual = phoneLocationManual,
+            locationFixMillis = phoneLocationFixMillis,
+        ).phoneLocationWins(nowMillis)
+
     companion object {
         const val DEFAULT_LATITUDE = 39.29
         const val DEFAULT_LONGITUDE = -76.61
@@ -58,19 +73,29 @@ class WearRepository(private val store: DataStore<Preferences>) {
         .map { it.toState() }
         .distinctUntilChanged()
 
-    /** The watch's own fix. Ignored while the phone's location is in use (checked atomically). */
-    suspend fun setLocation(latitude: Double, longitude: Double) {
+    /**
+     * The watch's own fix, taken at [fixMillis]. Ignored if the phone's location was entered by hand
+     * or is at least as new (checked atomically).
+     */
+    suspend fun setLocation(latitude: Double, longitude: Double, fixMillis: Long) {
         store.edit { p ->
-            if (p[FROM_PHONE] == true) return@edit
+            if (p[FROM_PHONE] == true) {
+                if (p[PHONE_MANUAL] == true) return@edit
+                val phoneFix = p[PHONE_FIX_MILLIS]
+                if (phoneFix == null || phoneFix >= fixMillis) return@edit
+            }
+            p[FROM_PHONE] = false
             p[FROM_DEVICE] = true
+            p[OWN_FIX_MILLIS] = fixMillis
             p.moveTo(latitude, longitude)
         }
     }
 
     /**
      * The phone's settings. As on the phone, a new target makes today's offset stale (it records
-     * the target it was made for) but keeps it as the anchor. A phone location replaces the watch's
-     * own; an item without one hands location back to the watch (it keeps the last coordinates
+     * the target it was made for) but keeps it as the anchor. The phone's location replaces the
+     * watch's own unless the watch's fix is newer (a manual phone location always replaces it).
+     * An item without a location hands location back to the watch (it keeps the last coordinates
      * until its next fix).
      */
     suspend fun setSyncedSettings(settings: SyncedSettings) {
@@ -79,12 +104,18 @@ class WearRepository(private val store: DataStore<Preferences>) {
             p[CLOCK_FORMAT] = settings.clockFormatCode
             val lat = settings.latitude
             val lon = settings.longitude
-            if (lat != null && lon != null) {
-                p[FROM_PHONE] = true
-                p.moveTo(lat, lon)
-            } else {
+            if (lat == null || lon == null) {
                 p[FROM_PHONE] = false
+                return@edit
             }
+            val ownFix = p[OWN_FIX_MILLIS].takeIf { p[FROM_DEVICE] == true }
+            val phoneFix = settings.locationFixMillis
+            val phoneIsNewer = settings.locationManual || ownFix == null || phoneFix == null || phoneFix > ownFix
+            if (!phoneIsNewer) return@edit
+            p[FROM_PHONE] = true
+            p[PHONE_MANUAL] = settings.locationManual
+            if (phoneFix != null) p[PHONE_FIX_MILLIS] = phoneFix else p.remove(PHONE_FIX_MILLIS)
+            p.moveTo(lat, lon)
         }
     }
 
@@ -137,6 +168,8 @@ class WearRepository(private val store: DataStore<Preferences>) {
             longitude = this[LONGITUDE] ?: WearState.DEFAULT_LONGITUDE,
             fromDevice = this[FROM_DEVICE] ?: false,
             fromPhone = this[FROM_PHONE] ?: false,
+            phoneLocationManual = this[PHONE_MANUAL] ?: false,
+            phoneLocationFixMillis = this[PHONE_FIX_MILLIS],
             offsetMinutes = this[OFFSET],
             // Only valid for the target it was computed for (offsets saved before sync existed
             // were made for the default target).
@@ -151,6 +184,9 @@ class WearRepository(private val store: DataStore<Preferences>) {
         private val LONGITUDE = doublePreferencesKey("longitude")
         private val FROM_DEVICE = booleanPreferencesKey("from_device")
         private val FROM_PHONE = booleanPreferencesKey("from_phone")
+        private val PHONE_MANUAL = booleanPreferencesKey("phone_location_manual")
+        private val PHONE_FIX_MILLIS = longPreferencesKey("phone_location_fix_millis")
+        private val OWN_FIX_MILLIS = longPreferencesKey("own_fix_millis")
         private val OFFSET = doublePreferencesKey("offset_minutes")
         private val OFFSET_DAY = longPreferencesKey("offset_utc_epoch_day")
         private val OFFSET_TARGET = intPreferencesKey("offset_target_minutes")

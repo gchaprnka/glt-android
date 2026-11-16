@@ -9,6 +9,8 @@ data class GltSettings(
     val latitude: Double = DEFAULT_LATITUDE,
     val longitude: Double = DEFAULT_LONGITUDE,
     val locationSource: LocationSource = LocationSource.DEFAULT,
+    /** When the last GPS fix was taken (epoch ms); null for manual/default locations. */
+    val locationFixMillis: Long? = null,
     val targetSunsetMinutes: Int = GltCalculator.DEFAULT_TARGET_SUNSET_MINUTES.toInt(),
     /** Last computed offset; kept across location/target changes as the branch anchor. */
     val offsetMinutes: Double? = null,

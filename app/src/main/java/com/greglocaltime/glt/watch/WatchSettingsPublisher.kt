@@ -29,6 +29,8 @@ class DataLayerWatchSettingsPublisher(context: Context) : WatchSettingsPublisher
             // Left out (not zero) while the phone is on the default location.
             settings.latitude?.let { dataMap.putDouble(SyncedSettings.KEY_LATITUDE, it) }
             settings.longitude?.let { dataMap.putDouble(SyncedSettings.KEY_LONGITUDE, it) }
+            dataMap.putBoolean(SyncedSettings.KEY_LOCATION_MANUAL, settings.locationManual)
+            settings.locationFixMillis?.let { dataMap.putLong(SyncedSettings.KEY_LOCATION_FIX_MILLIS, it) }
         }.asPutDataRequest().setUrgent()
         try {
             dataClient.putDataItem(request).await()

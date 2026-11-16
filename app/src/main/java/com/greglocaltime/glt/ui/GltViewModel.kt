@@ -78,7 +78,7 @@ class GltViewModel(
         // Keep home-screen widgets in step with the app (skip the first value: nothing changed yet).
         viewModelScope.launch {
             repository.settings
-                .map { it.copy(lastSharedMillis = null, shareOnMap = false) }
+                .map { it.copy(lastSharedMillis = null, shareOnMap = false, locationFixMillis = null) }
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { onDisplayedSettingsChanged() }
@@ -112,6 +112,8 @@ class GltViewModel(
             use24HourClock,
             latitude.takeIf { hasLocation },
             longitude.takeIf { hasLocation },
+            locationManual = locationSource == LocationSource.MANUAL,
+            locationFixMillis = locationFixMillis.takeIf { locationSource == LocationSource.GPS },
         )
     }
 
@@ -132,7 +134,7 @@ class GltViewModel(
             if (coords == null) {
                 locationStatus.value = LocationStatus.UNAVAILABLE
             } else {
-                repository.setLocation(coords.latitude, coords.longitude, LocationSource.GPS)
+                repository.setLocation(coords.latitude, coords.longitude, LocationSource.GPS, fixMillis = clock())
                 locationStatus.value = LocationStatus.UPDATED
                 shareOnMapIfDue()
             }

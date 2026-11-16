@@ -12,12 +12,28 @@ data class SyncedSettings(
     /** The phone's location, or null while it's still on the default. Both set or both null. */
     val latitude: Double? = null,
     val longitude: Double? = null,
+    /** Entered by hand on the phone: always wins over the watch's own fixes. */
+    val locationManual: Boolean = false,
+    /** When the phone got its GPS fix (epoch ms); null if unknown or manual. */
+    val locationFixMillis: Long? = null,
 ) {
     init {
         require((latitude == null) == (longitude == null)) { "Latitude and longitude go together" }
     }
 
     val hasLocation: Boolean get() = latitude != null && longitude != null
+
+    /**
+     * Whether the phone's location should still be used instead of the watch's own fix: always if
+     * entered by hand, otherwise while the phone's GPS fix is under [PHONE_FIX_MAX_AGE_MILLIS] old
+     * (the phone only looks up its location when its app is opened). Unknown age counts as fresh.
+     */
+    fun phoneLocationWins(nowMillis: Long): Boolean {
+        if (!hasLocation) return false
+        if (locationManual) return true
+        val fixedAt = locationFixMillis ?: return true
+        return nowMillis - fixedAt < PHONE_FIX_MAX_AGE_MILLIS
+    }
 
     /** [use24HourClock] as an Int, since a Data Layer DataMap has no nullable boolean. */
     val clockFormatCode: Int
@@ -35,6 +51,11 @@ data class SyncedSettings(
         /** Absent while the phone has no location of its own. */
         const val KEY_LATITUDE = "latitude"
         const val KEY_LONGITUDE = "longitude"
+        const val KEY_LOCATION_MANUAL = "location_manual"
+        const val KEY_LOCATION_FIX_MILLIS = "location_fix_millis"
+
+        /** After this, a phone GPS fix gives way to a newer fix from the watch itself. */
+        const val PHONE_FIX_MAX_AGE_MILLIS = 24 * 60 * 60 * 1000L
 
         const val CLOCK_DEVICE = 0
         const val CLOCK_12H = 12
@@ -49,6 +70,8 @@ data class SyncedSettings(
             clockFormatCode: Int?,
             latitude: Double? = null,
             longitude: Double? = null,
+            locationManual: Boolean? = null,
+            locationFixMillis: Long? = null,
         ): SyncedSettings? {
             if (targetSunsetMinutes == null || targetSunsetMinutes !in 0 until 24 * 60) return null
             val use24 = when (clockFormatCode) {
@@ -63,6 +86,8 @@ data class SyncedSettings(
                 use24,
                 latitude.takeIf { validLocation },
                 longitude.takeIf { validLocation },
+                locationManual = validLocation && locationManual == true,
+                locationFixMillis = locationFixMillis.takeIf { validLocation },
             )
         }
     }

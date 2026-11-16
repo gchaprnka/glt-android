@@ -26,11 +26,17 @@ Greg's order: widget sizes ✅ → lock-screen widget ✅ (code; real-device che
   `clock_format` (Int: 0 = follow device, 12, 24, since DataMap has no nullable boolean), and
   `latitude`/`longitude` (Double, left out while the phone is on the default Baltimore location);
   `fromValues` rejects a missing/out-of-range target and drops an incomplete/invalid location.
-- **Location rule:** a phone location (GPS or manual) always wins; the watch's own fixes are
-  ignored (atomically, inside the DataStore edit) and not even requested while `fromPhone`. An item
-  without a location hands location back to the watch (keeps the last coordinates until its next
-  fix). Phone locations use the same re-anchor rule (`moveTo`). The phone only gets a new fix when
-  its app is opened, so a watch away from the phone can show a stale place until then.
+- **Location rule** (2026-11-16, after Greg OK'd "watch on phone location" and the staleness
+  follow-up): a location entered by hand on the phone always wins. Otherwise the newest fix wins,
+  phone's or watch's (timestamps: phone `location_fix_millis` from `SettingsRepository`, watch
+  `Location.time`). The watch only looks up its own fix when there's no phone location or the
+  phone's GPS fix is over 24 h old (`SyncedSettings.phoneLocationWins`,
+  `WearState.needsOwnFix`), because the phone only gets a fix when its app is opened. Re-reading an
+  older phone item at app start doesn't undo a newer watch fix. All checks are inside the DataStore
+  edit (atomic). An item without a location hands location back to the watch. Phone locations use
+  the same re-anchor rule (`moveTo`). Extra keys: `location_manual` (Boolean),
+  `location_fix_millis` (Long). `PhoneSettings.decode` (DataMap) isn't unit-tested (Android class;
+  no Robolectric) — check it end-to-end.
 - Phone: `watch/WatchSettingsPublisher.kt` (`DataLayerWatchSettingsPublisher`: urgent
   `putDataItem`, failures only logged at debug, tag `GltWatchSync`). `GltViewModel` publishes
   `(target, use24HourClock, location unless DEFAULT)` at start (catch-up) and on change;
@@ -43,17 +49,16 @@ Greg's order: widget sizes ✅ → lock-screen widget ✅ (code; real-device che
   target count as made for 20:00). Screen + complication use the synced format, else the watch's own.
 - Deps: `play-services-wearable` 20.0.1 + `kotlinx-coroutines-play-services` (both apps). This is
   the first Play-services dependency in the phone app (location still doesn't use Play services).
-- Tests: core `SyncedSettingsTest` 5, app `GltViewModelTest` +2, wear `WearRepositoryTest` 8,
-  `WearViewModelTest` 4. Totals: core 39, app 40, wear 15.
+- Tests: core `SyncedSettingsTest` 7, app `GltViewModelTest` +2, wear `WearRepositoryTest` 10,
+  `WearViewModelTest` 4. Totals: core 41, app 40, wear 17.
 - On the emulator: the new watch build runs fine with no phone (defaults, no crash).
   **End-to-end not checked**: the phone AVD has no Wear OS companion app (needs a Play Store
   sign-in, Greg's step). To test: install the Wear OS app on the phone, pair with Android Studio's
   Device Manager → "Pair Wearable", install both debug APKs (same debug key, so the Data Layer
   accepts them), change the target / 24 h on the phone, and check the watch app + complication.
-- Privacy: the phone's location now goes to the user's own watch via Google Play services'
-  Data Layer (Bluetooth/Wi-Fi, or Google's encrypted cloud relay when not nearby). **Open item:**
-  consider one sentence in the Android part of `privacy.html` ("If you use the watch app, your
-  phone sends its location to your watch through Google Play services"). Not edited yet.
+- Privacy: the phone's location goes to the user's own watch via Google Play services' Data
+  Layer. **Local** `Greg-local-time/privacy.html` edited 2026-11-16 (date, short version, a Wear OS
+  paragraph after the Android one, Third parties); not committed or published, Greg to review.
 
 ### Wear files (committed as WIP on 2026-11-16, see the latest commit)
 
@@ -116,7 +121,7 @@ Build status (2026-11-16, after the ambient fix): `:wear:assembleDebug` ✓, `:w
 
 1. Greg: pair the emulators (or real devices) and check sync end-to-end (see above), including
    that a manual location on the phone moves the watch.
-2. Privacy-policy sentence about phone → watch location (see above).
+2. Greg: review/publish the privacy-policy edit (see above).
 3. Then: Wear widget (Glance Wear). The `wear-widgets` skill has the setup; it's alpha.
 
 <!-- old step list, superseded:
@@ -238,6 +243,19 @@ FormattingTest, example test: 38 total.
    shared optionally for the public map, not linked to identity; location sent to Google for place names).
 3. Optionally move `~/Documents/GitHub/Greg-local-time` out of iCloud.
 
+## Release builds (2026-11-16)
+
+- The template's `optimization { packageScope = androidx/kotlin/kotlinx }` (experimental, and
+  missing `android.r8.gradual.support=true`) produced a watch release build that **crashed at
+  launch** (`IllegalAccessError` in `kotlin.sequences`). Both apps now use full R8
+  (`optimization { enable = true }`). Watch release checked on the emulator: app, location
+  lookup, complication OK. Phone release: launches, clock ticks, watch sync fails gracefully
+  (`API_UNAVAILABLE`, debug log); settings sheet not exercised (emulator System UI hung).
+- Local release test: zipalign + `apksigner` with `~/.android/debug.keystore` (needs
+  `JAVA_HOME` = Studio's JBR). No release signing config exists yet (needed for Play).
+- Watch `versionCode = 371_000_001` (Wear packaging guide scheme: targetSdk 37, version 100,
+  release 00, build 01); phone counts up from 1. Must stay unique across both on Play.
+
 ## Build & test notes
 
 - No system Java: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
@@ -246,6 +264,11 @@ FormattingTest, example test: 38 total.
 - After adding a module or catalog entries, run the IDE's Gradle sync, or previews and the editor
   won't see the new code.
 - Install with `~/Library/Android/sdk/platform-tools/adb install -r <apk>`.
+- Emulators started with `nohup … & disown` from the agent shell sometimes die when the call
+  ends; a `run_shell_command` with `runInBackground = true` session keeps them alive.
+  Running the phone and watch emulators together can hang the phone's System UI.
+- Emulator mock GPS can lag/stick (geo fix accepted but providers keep the old fix); it caught
+  up a few minutes later.
 - Start emulators detached: `nohup ~/Library/Android/sdk/emulator/emulator -avd <name>
   -no-snapshot-load -no-snapshot-save -no-boot-anim > /tmp/x.log 2>&1 < /dev/null & disown`.
   If a previous emulator crashed, move `/tmp/android-$USER/emu-crash-*.db` aside first (a hidden

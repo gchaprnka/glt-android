@@ -82,9 +82,10 @@ class WearViewModel(
                 return@launch
             }
             permissionDenied.value = false
-            // The phone's location wins; don't spend battery on a fix that would be ignored.
-            if (repository.state.first().fromPhone) return@launch
-            location.current()?.let { repository.setLocation(it.latitude, it.longitude) }
+            // While the phone's location wins, don't spend battery on a fix that would be ignored.
+            if (!repository.state.first().needsOwnFix(clock())) return@launch
+            // The fix's own time, so an old last-known fallback can't beat a newer phone fix.
+            location.current()?.let { repository.setLocation(it.latitude, it.longitude, fixMillis = it.time) }
         }
     }
 

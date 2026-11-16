@@ -66,7 +66,7 @@ class GltViewModelTest {
                 SyncedSettings(20 * 60, null),
                 SyncedSettings(19 * 60 + 30, null),
                 SyncedSettings(19 * 60 + 30, true),
-                SyncedSettings(19 * 60 + 30, true, -33.87, 151.21),
+                SyncedSettings(19 * 60 + 30, true, -33.87, 151.21, locationManual = true),
             ),
             watchSent,
         )
@@ -79,7 +79,13 @@ class GltViewModelTest {
         location.location = Coordinates(51.5, -0.12)
         val vm = newViewModel()
         vm.refreshLocation(userInitiated = false)
-        assertEquals(SyncedSettings(20 * 60, null, 51.5, -0.12), watchSent.last())
+        assertEquals(SyncedSettings(20 * 60, null, 51.5, -0.12, locationFixMillis = now), watchSent.last())
+
+        // A fresh fix of the same place still updates the fix time (so the watch knows it's fresh).
+        now += 3_600_000
+        vm.refreshLocation(userInitiated = false)
+        assertEquals(now, watchSent.last().locationFixMillis)
+        assertEquals(now, settings().locationFixMillis)
     }
 
     @Test

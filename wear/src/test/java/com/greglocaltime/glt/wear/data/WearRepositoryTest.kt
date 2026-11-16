@@ -73,16 +73,47 @@ class WearRepositoryTest {
         assertEquals(day, state().offsetUtcEpochDay)
     }
 
+    private val hour = 3_600_000L
+    private fun phoneGps(lat: Double, lon: Double, at: Long) = SyncedSettings(20 * 60, null, lat, lon, locationFixMillis = at)
+
     @Test
-    fun phoneLocationReplacesWatchFixAndBlocksLaterOnes() = runBlocking {
-        repository.setLocation(51.5, -0.12) // watch's own fix (London)
-        repository.setSyncedSettings(SyncedSettings(20 * 60, null, -33.87, 151.21))
+    fun newerPhoneFixReplacesWatchFixAndOlderWatchFixIsIgnored() = runBlocking {
+        repository.setLocation(51.5, -0.12, fixMillis = now - 2 * hour) // watch: London
+        repository.setSyncedSettings(phoneGps(-33.87, 151.21, at = now - hour)) // phone: Sydney, newer
         assertEquals(-33.87, state().latitude, 0.0)
         assertEquals(true, state().fromPhone)
+        assertEquals(false, state().needsOwnFix(now)) // phone fix is fresh: don't look
 
-        repository.setLocation(51.5, -0.12) // a later watch fix is ignored
+        repository.setLocation(51.5, -0.12, fixMillis = now - 3 * hour) // older watch fix
         assertEquals(-33.87, state().latitude, 0.0)
-        assertEquals(151.21, state().longitude, 0.0)
+    }
+
+    @Test
+    fun stalePhoneFixGivesWayToNewerWatchFixAndStaysThatWay() = runBlocking {
+        val phone = phoneGps(-33.87, 151.21, at = now - 30 * hour)
+        repository.setSyncedSettings(phone)
+        assertEquals(true, state().needsOwnFix(now)) // over a day old: look
+
+        repository.setLocation(51.5, -0.12, fixMillis = now)
+        assertEquals(51.5, state().latitude, 0.0)
+        assertEquals(false, state().fromPhone)
+
+        // The app re-reads the same (older) phone item at start: the watch's newer fix stays.
+        repository.setSyncedSettings(phone)
+        assertEquals(51.5, state().latitude, 0.0)
+        // A newer phone fix takes over again.
+        repository.setSyncedSettings(phoneGps(-35.28, 149.13, at = now + hour))
+        assertEquals(-35.28, state().latitude, 0.0)
+    }
+
+    @Test
+    fun manualPhoneLocationAlwaysWins() = runBlocking {
+        repository.setLocation(51.5, -0.12, fixMillis = now)
+        repository.setSyncedSettings(SyncedSettings(20 * 60, null, -33.87, 151.21, locationManual = true))
+        assertEquals(-33.87, state().latitude, 0.0)
+        assertEquals(false, state().needsOwnFix(now + 100 * hour))
+        repository.setLocation(51.5, -0.12, fixMillis = now + 100 * hour)
+        assertEquals(-33.87, state().latitude, 0.0)
     }
 
     @Test
@@ -105,14 +136,15 @@ class WearRepositoryTest {
         repository.setSyncedSettings(SyncedSettings(20 * 60, null))
         assertEquals(false, state().fromPhone)
         assertEquals("keeps last coordinates until a fix", -33.87, state().latitude, 0.0)
-        repository.setLocation(51.5, -0.12)
+        assertEquals(true, state().needsOwnFix(now))
+        repository.setLocation(51.5, -0.12, fixMillis = now)
         assertEquals(51.5, state().latitude, 0.0)
     }
 
     @Test
     fun locationRulesStillApply() = runBlocking {
         repository.refreshOffsetIfNeeded(now)
-        repository.setLocation(-33.87, 151.21)
+        repository.setLocation(-33.87, 151.21, fixMillis = now)
         // Different nominal zone: offset dropped, recomputed on Sydney's own anchor.
         assertNull(state().offsetMinutes)
         val s = repository.refreshOffsetIfNeeded(now)

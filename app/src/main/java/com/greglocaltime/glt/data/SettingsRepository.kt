@@ -46,12 +46,19 @@ class SettingsRepository(
      * the web app. Moving to a different zone drops it, so the new offset is anchored on the new zone
      * instead of landing ~24 h off (e.g. Baltimore → Sydney giving -12.6 h rather than +11.4 h).
      */
-    suspend fun setLocation(latitude: Double, longitude: Double, source: LocationSource) {
+    suspend fun setLocation(
+        latitude: Double,
+        longitude: Double,
+        source: LocationSource,
+        /** When a GPS fix was taken; recorded even if the coordinates didn't change (still fresh). */
+        fixMillis: Long? = null,
+    ) {
         require(GltSettings.isValidLatitude(latitude) && GltSettings.isValidLongitude(longitude)) {
             "Invalid location: $latitude, $longitude"
         }
         location.edit { p ->
             p[SOURCE] = source.name
+            if (fixMillis != null) p[FIX_MILLIS] = fixMillis else p.remove(FIX_MILLIS)
             val oldLatitude = p[LATITUDE] ?: GltSettings.DEFAULT_LATITUDE
             val oldLongitude = p[LONGITUDE] ?: GltSettings.DEFAULT_LONGITUDE
             if (latitude == oldLatitude && longitude == oldLongitude) return@edit
@@ -146,6 +153,7 @@ class SettingsRepository(
             locationSource = loc[SOURCE]
                 ?.let { runCatching { LocationSource.valueOf(it) }.getOrNull() }
                 ?: defaults.locationSource,
+            locationFixMillis = loc[FIX_MILLIS],
             targetSunsetMinutes = target,
             offsetMinutes = loc[OFFSET],
             // Only valid for the target it was computed for; otherwise recompute now.
@@ -164,6 +172,7 @@ class SettingsRepository(
         private val LATITUDE = doublePreferencesKey("latitude")
         private val LONGITUDE = doublePreferencesKey("longitude")
         private val SOURCE = stringPreferencesKey("location_source")
+        private val FIX_MILLIS = longPreferencesKey("location_fix_millis")
         private val OFFSET = doublePreferencesKey("offset_minutes")
         private val OFFSET_DAY = longPreferencesKey("offset_utc_epoch_day")
         private val OFFSET_TARGET = intPreferencesKey("offset_target_minutes")

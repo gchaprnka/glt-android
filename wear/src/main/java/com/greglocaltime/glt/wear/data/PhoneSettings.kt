@@ -25,6 +25,12 @@ object PhoneSettings {
         clockFormatCode = if (map.containsKey(SyncedSettings.KEY_CLOCK_FORMAT)) map.getInt(SyncedSettings.KEY_CLOCK_FORMAT) else null,
         latitude = if (map.containsKey(SyncedSettings.KEY_LATITUDE)) map.getDouble(SyncedSettings.KEY_LATITUDE) else null,
         longitude = if (map.containsKey(SyncedSettings.KEY_LONGITUDE)) map.getDouble(SyncedSettings.KEY_LONGITUDE) else null,
+        locationManual = map.getBoolean(SyncedSettings.KEY_LOCATION_MANUAL, false),
+        locationFixMillis = if (map.containsKey(SyncedSettings.KEY_LOCATION_FIX_MILLIS)) {
+            map.getLong(SyncedSettings.KEY_LOCATION_FIX_MILLIS)
+        } else {
+            null
+        },
     )
 
     /**

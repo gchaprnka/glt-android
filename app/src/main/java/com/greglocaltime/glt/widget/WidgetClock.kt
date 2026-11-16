@@ -43,4 +43,11 @@ fun widgetClockFormats(use24HourClock: Boolean?): WidgetClockFormats {
     }
 }
 
+/** Patterns (12-hour mode, 24-hour mode) for the small UTC and local clocks: AM/PM inline. */
+fun smallClockFormats(use24HourClock: Boolean?): Pair<String, String> = when (use24HourClock) {
+    true -> "HH:mm" to "HH:mm"
+    false -> "h:mm a" to "h:mm a"
+    null -> "h:mm a" to "HH:mm"
+}
+
 private const val MINUTES_PER_DAY = 24 * 60

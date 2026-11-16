@@ -10,7 +10,7 @@ This repo is the Android app. The website at `~/Documents/GitHub/Greg-local-time
 
 - Branch `main`, in sync with `origin/main` (github.com/gchaprnka/glt-android).
 - Repo lives at `~/Developer/glt-android` (moved out of iCloud-synced `~/Documents`).
-- 66 unit tests pass; debug build and lint OK. Runs on the `Medium_Phone_API_37.0` emulator.
+- 70 unit tests pass; debug build and lint OK. Runs on the `Medium_Phone_API_37.0` emulator.
 - **Settings** (committed `764df1c`): gear → bottom sheet with manual lat/lon, "Use my location",
   sunset target (`TimePickerDialog`), 12/24-hour toggle. Verified on the emulator, including
   persistence across force-stop/relaunch.
@@ -18,9 +18,11 @@ This repo is the Android app. The website at `~/Documents/GitHub/Greg-local-time
   (port of `updateSky`), GLT clock, "Greg Local Time · right now", location line with
   coloured source tag, UTC / device-local / offset row, website palette everywhere.
   Checked in previews (day/sunset/night) and on the emulator, portrait and landscape.
-- **Home-screen widget** (2026-11-15): `widget/GltWidget.kt`, 2×2 default, resizable. Checked on
-  the emulator: correct GLT time for Sydney, ticks on its own, sky/sun at the right position,
-  tap opens the app, switching to 24 h in the app updates it immediately.
+- **Home-screen widget** (2026-11-15): `widget/GltWidget.kt`. Two picker entries: "Greg Local
+  Time" (2×2) and "GLT wide" (4×1); both resize and pick a layout from their size: SQUARE
+  (stacked), WIDE (one row) or LARGE (3+ rows, adds UTC / local / offset). Checked on the
+  emulator at 2×2, 4×1, 4×2 and 4×3: correct GLT time for Sydney, ticks on its own, sky/sun
+  right, tap opens the app, settings changes show immediately, neutral "GLT" loading state.
 - **Website extras** (2026-11-15): checked on the emulator: GPS fix in Sydney showed
   "Darlinghurst, New South Wales — 33.87°S, 151.21°E (GPS)" (Android gives the suburb), map link
   appeared and opens the browser, settings section renders with sharing off. Sharing itself was
@@ -54,6 +56,7 @@ This repo is the Android app. The website at `~/Documents/GitHub/Greg-local-time
 | `data/GltSettings.kt`, `data/SettingsRepository.kt` | Two DataStore files: `glt_location` (coords, source, offset + the day *and target* it's for, place name + its coords, last map share; excluded from backup) and `glt_prefs` (target, clock format, map opt-in; backed up). |
 | `location/PlaceNamer.kt` | `GeocoderPlaceNamer`: platform reverse geocoding, "Place, Region", 10 s timeout, null on failure. |
 | `widget/GltWidget.kt` | Classic `AppWidgetProvider` (not Glance, see Decisions). Redraws the sky bitmap and refreshes the offset every 30 min, on resize and on settings changes; the clock is a `TextClock`. |
+| `widget/WidgetLayout.kt` | Pure: size → SQUARE / WIDE / LARGE, clock text size, when to shorten eyebrow/place. |
 | `widget/WidgetClock.kt` | Pure helpers: GLT offset → "GMT±hh:mm" zone ID; TextClock patterns for the app's 12/24 h choice. |
 | `map/PublicMap.kt` | Map/privacy URLs, 0.1° JS-style rounding, hourly limit, `FirestoreMapPointUploader` (same REST call as the website's `logVisit`). |
 | `location/DeviceLocationProvider.kt` | One-shot **coarse** location via `LocationManagerCompat` (no Play services), 10 s timeout, falls back to last known fix. Behind a `LocationProvider` interface. |
@@ -134,8 +137,8 @@ plus the template example test.
 
 1. ~~Settings~~: done (`764df1c`).
 2. ~~Real clock screen~~: done (`0c670f0`).
-3. ~~Home-screen widget~~: done. Possible follow-ups: lock-screen/hub widget category, a 4×1
-   variant, Wear OS (the iPhone app has a watch app and complications).
+3. ~~Home-screen widget sizes~~: done. Next (Greg's order): lock-screen widget, then Wear OS
+   (the iPhone app has a watch app and complications).
 4. ~~Website extras~~: done. **Before shipping:** review and publish the privacy-policy edit
    in the website repo, and do one real sharing test on a phone (then check map.html).
 5. **Play Data Safety form** (when publishing): location shared (approximate, optional,

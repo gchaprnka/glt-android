@@ -24,12 +24,13 @@ import com.greglocaltime.glt.MainActivity
 import com.greglocaltime.glt.R
 import com.greglocaltime.glt.data.GltSettings
 import com.greglocaltime.glt.data.SettingsRepository
-import com.greglocaltime.glt.ui.HORIZON_Y
 import com.greglocaltime.glt.ui.SkyState
 import com.greglocaltime.glt.ui.formatCoordinates
 import com.greglocaltime.glt.ui.formatMinutesOfDay
 import com.greglocaltime.glt.ui.gltMinutesOfDay
 import com.greglocaltime.glt.ui.skyState
+import com.greglocaltime.glt.ui.zoneLabel
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,9 +42,22 @@ import kotlin.math.min
 /**
  * Home-screen widget. The launcher ticks the clock itself (TextClock in a "GMT±hh:mm" zone,
  * see [gltTimeZoneId]); this provider only redraws the sky and refreshes the offset, on the
- * 30-minute system update, on resize, and when the app's settings change ([GltWidget.requestUpdate]).
+ * 30-minute system update, on resize, when the app's settings change ([GltWidget.requestUpdate]),
+ * and when the device time zone changes (the large layout labels the local clock with it).
+ *
+ * The layout adapts to the size (see [widgetShape]); [GltWideWidgetProvider] is the same widget
+ * listed separately in the picker so it can start at 4×1.
  */
-class GltWidgetProvider : AppWidgetProvider() {
+open class GltWidgetProvider : AppWidgetProvider() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == Intent.ACTION_TIMEZONE_CHANGED || intent.action == Intent.ACTION_TIME_CHANGED) {
+            val manager = AppWidgetManager.getInstance(context) ?: return
+            val ids = manager.getAppWidgetIds(ComponentName(context, javaClass))
+            if (ids.isNotEmpty()) renderAsync(context, ids)
+        }
+    }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
         renderAsync(context, appWidgetIds)
@@ -77,19 +91,26 @@ class GltWidgetProvider : AppWidgetProvider() {
     }
 }
 
+/** The "GLT wide" picker entry: same widget, 4×1 by default (res/xml/glt_widget_wide_info.xml). */
+class GltWideWidgetProvider : GltWidgetProvider()
+
 object GltWidget {
 
     /** Ask any placed widgets to redraw (e.g. after a settings change in the app). */
     fun requestUpdate(context: Context) {
         val manager = AppWidgetManager.getInstance(context) ?: return
-        val ids = manager.getAppWidgetIds(ComponentName(context, GltWidgetProvider::class.java))
-        if (ids.isEmpty()) return
-        context.sendBroadcast(
-            Intent(context, GltWidgetProvider::class.java)
-                .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids),
-        )
+        for (provider in PROVIDERS) {
+            val ids = manager.getAppWidgetIds(ComponentName(context, provider))
+            if (ids.isEmpty()) continue
+            context.sendBroadcast(
+                Intent(context, provider)
+                    .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids),
+            )
+        }
     }
+
+    private val PROVIDERS = listOf(GltWidgetProvider::class.java, GltWideWidgetProvider::class.java)
 
     internal suspend fun render(context: Context, ids: IntArray) {
         val repository = SettingsRepository.create(context)
@@ -111,8 +132,9 @@ object GltWidget {
         val heightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)?.takeIf { it > 0 } ?: 150
         val use24Hour = s.use24HourClock ?: DateFormat.is24HourFormat(context)
         val offset = s.offsetMinutes ?: 0.0
+        val shape = widgetShape(widthDp, heightDp)
 
-        val views = RemoteViews(context.packageName, R.layout.glt_widget)
+        val views = RemoteViews(context.packageName, shape.layoutRes)
 
         // Clock: a fixed-offset zone, so it ticks on its own.
         val zone = gltTimeZoneId(offset)
@@ -125,22 +147,30 @@ object GltWidget {
         views.setCharSequence(R.id.widget_meridiem, "setFormat12Hour", formats.meridiem12)
         views.setCharSequence(R.id.widget_meridiem, "setFormat24Hour", formats.meridiem24)
 
-        // Size the clock to the widget, like the app's clamp(): width-bound ("12:59" + AM/PM is ~3.5 em)
-        // and height-bound (the area above the horizon also holds two small lines).
-        val timeDp = min(widthDp * 0.85f / 3.5f, (heightDp * HORIZON_Y - 44f) / 1.15f).coerceIn(20f, 72f)
+        val timeDp = widgetTimeTextDp(shape, widthDp, heightDp)
         views.setTextViewTextSize(R.id.widget_time, TypedValue.COMPLEX_UNIT_DIP, timeDp)
         views.setTextViewTextSize(R.id.widget_meridiem, TypedValue.COMPLEX_UNIT_DIP, max(11f, timeDp * 0.32f))
 
-        // Narrow widgets (2 cells) drop the "GLT ·" prefix and the region so nothing gets cut off.
-        val narrow = widthDp < NARROW_WIDTH_DP
+        // Narrow widgets drop the "GLT ·" prefix and the region so nothing gets cut off.
         val target = formatMinutesOfDay(s.targetSunsetMinutes, use24Hour)
-        views.setTextViewText(
-            R.id.widget_eyebrow,
-            context.getString(if (narrow) R.string.widget_eyebrow_short else R.string.widget_eyebrow, target)
-                .uppercase(),
-        )
-        val place = s.displayPlaceName?.let { if (narrow) it.substringBefore(", ") else it }
+        val eyebrowRes =
+            if (widgetUsesShortEyebrow(shape, widthDp)) R.string.widget_eyebrow_short else R.string.widget_eyebrow
+        views.setTextViewText(R.id.widget_eyebrow, context.getString(eyebrowRes, target).uppercase())
+        val place = s.displayPlaceName?.let {
+            if (widgetUsesShortPlace(shape, widthDp)) it.substringBefore(", ") else it
+        }
         views.setTextViewText(R.id.widget_place, place ?: formatCoordinates(s.latitude, s.longitude))
+
+        if (shape == WidgetShape.LARGE) {
+            // UTC (zone set in XML) and device-local clocks tick on their own; only formats and labels here.
+            val (small12, small24) = smallClockFormats(s.use24HourClock)
+            for (clockId in intArrayOf(R.id.widget_utc, R.id.widget_local)) {
+                views.setCharSequence(clockId, "setFormat12Hour", small12)
+                views.setCharSequence(clockId, "setFormat24Hour", small24)
+            }
+            views.setTextViewText(R.id.widget_local_label, zoneLabel(ZoneId.systemDefault()).uppercase())
+            views.setTextViewText(R.id.widget_offset, context.getString(R.string.glt_offset_value, offset / 60))
+        }
 
         // Sky bitmap, sized to the widget (capped) so it stays far below the RemoteViews bitmap limit.
         val scale = min(density, MAX_SKY_SIDE_PX / max(widthDp, heightDp).toFloat())
@@ -151,6 +181,7 @@ object GltWidget {
                 widthPx = (widthDp * scale).toInt().coerceAtLeast(1),
                 heightPx = (heightDp * scale).toInt().coerceAtLeast(1),
                 sky = sky,
+                horizonFraction = shape.horizonY,
                 cornerPx = res.getDimension(R.dimen.glt_widget_corner_radius) / density * scale,
                 dpPx = scale,
             ),
@@ -169,7 +200,14 @@ object GltWidget {
     }
 
     /** Same picture as the app's SkyBackground, with the widget's rounded corners baked in. */
-    private fun drawSky(widthPx: Int, heightPx: Int, sky: SkyState, cornerPx: Float, dpPx: Float): Bitmap {
+    private fun drawSky(
+        widthPx: Int,
+        heightPx: Int,
+        sky: SkyState,
+        horizonFraction: Float,
+        cornerPx: Float,
+        dpPx: Float,
+    ): Bitmap {
         val bitmap = createBitmap(widthPx, heightPx)
         val canvas = Canvas(bitmap)
         val w = widthPx.toFloat()
@@ -180,7 +218,7 @@ object GltWidget {
             shader = LinearGradient(0f, 0f, 0f, h, OPAQUE or sky.topRgb, OPAQUE or sky.bottomRgb, Shader.TileMode.CLAMP)
         })
 
-        val horizonY = h * HORIZON_Y
+        val horizonY = h * horizonFraction
         canvas.drawRect(0f, horizonY, w, horizonY + max(1f, dpPx), Paint().apply { color = PAPER_35 })
 
         val cx = w * sky.sunX
@@ -204,7 +242,6 @@ object GltWidget {
     }
 
     private const val MAX_SKY_SIDE_PX = 720f
-    private const val NARROW_WIDTH_DP = 200
     private const val OPAQUE = 0xFF000000.toInt()
     private const val PAPER_35 = 0x59FBF4E8
     private const val GLOW = 0xFFF4B860.toInt()

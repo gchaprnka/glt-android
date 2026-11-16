@@ -25,3 +25,4 @@ dependencyResolutionManagement {
 rootProject.name = "Greg Local Time"
 include(":app")
 include(":core")
+include(":wear")

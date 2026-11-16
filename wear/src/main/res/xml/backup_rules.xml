@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same policy as the phone app: the location file isn't backed up (the watch re-detects it). -->
+<full-backup-content>
+    <exclude domain="file" path="datastore/glt_wear_location.preferences_pb" />
+</full-backup-content>

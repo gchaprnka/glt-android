@@ -1,180 +1,212 @@
 # GLT Android — Handoff
 
-_Last updated: 2026-11-15_
+_Last updated: 2026-11-16_
 
 Greg Local Time (GLT) is a clock where sunset is always at a fixed time (default 20:00).
-This repo is the Android app. The website at `~/Documents/GitHub/Greg-local-time`
-(`index.html`) is the reference implementation.
+This repo is the Android app (phone + Wear OS). The website at `~/Documents/GitHub/Greg-local-time`
+(`index.html`) is the reference implementation. Its `privacy.html` also covers the iPhone app.
 
-## Current state
+## ▶ Where to pick up: Wear OS (in progress: committed, NOT yet run on a device)
 
-- Branch `main`, in sync with `origin/main` (github.com/gchaprnka/glt-android).
-- Repo lives at `~/Developer/glt-android` (moved out of iCloud-synced `~/Documents`).
-- 71 unit tests pass; debug build and lint OK. Runs on the `Medium_Phone_API_37.0` emulator.
-- **Settings** (committed `764df1c`): gear → bottom sheet with manual lat/lon, "Use my location",
-  sunset target (`TimePickerDialog`), 12/24-hour toggle. Verified on the emulator, including
-  persistence across force-stop/relaunch.
-- **Real clock screen** (committed `0c670f0`): sky gradient + horizon + sun dot
-  (port of `updateSky`), GLT clock, "Greg Local Time · right now", location line with
-  coloured source tag, UTC / device-local / offset row, website palette everywhere.
-  Checked in previews (day/sunset/night) and on the emulator, portrait and landscape.
-- **Home-screen widget** (2026-11-15): `widget/GltWidget.kt`. Two picker entries: "Greg Local
-  Time" (2×2) and "GLT wide" (4×1); both resize and pick a layout from their size: SQUARE
-  (stacked), WIDE (one row) or LARGE (3+ rows, adds UTC / local / offset). Checked on the
-  emulator at 2×2, 4×1, 4×2 and 4×3: correct GLT time for Sydney, ticks on its own, sky/sun
-  right, tap opens the app, settings changes show immediately, neutral "GLT" loading state.
-- **Lock-screen widget** (2026-11-15): both widgets declare `widgetCategory="home_screen|keyguard"`.
-  On the lock screen (`OPTION_APPWIDGET_HOST_CATEGORY` has KEYGUARD) the place name and
-  coordinates are hidden, since anyone holding the locked phone could read them; GLT, the eyebrow and
-  the sky stay. Unit-tested only: **not seen running**. The lock-screen hub ("Glanceable hub")
-  is behind the read-only `com.android.systemui.communal_hub` flag, which is off on both the
-  API 37 phone image and the API 35 Play Store *tablet* image (`user` builds, can't be overridden).
-  Needs a real device with "Widgets on lock screen" (e.g. Pixel Tablet / recent Pixel).
-- **Website extras** (2026-11-15): checked on the emulator: GPS fix in Sydney showed
-  "Darlinghurst, New South Wales — 33.87°S, 151.21°E (GPS)" (Android gives the suburb), map link
-  appeared and opens the browser, settings section renders with sharing off. Sharing itself was
-  only unit-tested (enabling it would publish a real point).
-  - Place name via the platform `Geocoder`, shown as "Sydney, New South Wales — 33.87°S, …".
-  - Opt-in public map sharing (settings → "Public map"), mirroring the iPhone app's policy rules.
-  - "see where GLT is being used →" link after a GPS fix; "View the map" / "Privacy policy"
-    links in settings. No tip jar (Greg's call).
-  - Backups: preferences yes, location no (two DataStore files).
-  - Privacy policy: Android wording added to the **local** `Greg-local-time/privacy.html`;
-    not committed or published.
+Greg's order: widget sizes ✅ → lock-screen widget ✅ (code; real-device check pending) → **Wear OS**.
 
-### Commits
+### Wear plan (agreed with Greg 2026-11-15)
+
+1. ✅ **`:core` module** (committed `7d8a72f`, pushed): shared plain-Kotlin code for phone + watch.
+2. 🟡 **`:wear` app** (written, builds, previews rendered; committed as WIP; **not yet run on an emulator**).
+3. 🟡 **Complication** (written, builds; committed as WIP; **not run**).
+4. ⬜ Later: phone → watch settings sync (Wearable Data Layer: target sunset, 12/24 h, maybe
+   location), then a Wear widget (Glance Wear / Remote Compose; still alpha, see the `wear-widgets` skill).
+
+### Wear files (committed as WIP on 2026-11-16, see the latest commit)
+
+- `settings.gradle.kts` (modified: `include(":wear")`), `gradle/libs.versions.toml` (modified:
+  `wearCompose = 1.7.1`, `wearComplications = 1.3.0`, `wearToolingPreview = 1.0.0` + library aliases).
+- `wear/build.gradle.kts`: namespace `com.greglocaltime.glt.wear`, **applicationId
+  `com.greglocaltime.glt`** (same as phone: Play pairs them; Data Layer needs it), minSdk 30,
+  target/compile 37, depends on `:core`.
+- `wear/src/main/AndroidManifest.xml`: `android.hardware.type.watch`, coarse location,
+  `com.google.android.wearable.standalone=true`, `WearActivity`, `GltComplicationService`
+  (SHORT_TEXT, LONG_TEXT, `UPDATE_PERIOD_SECONDS=3600`).
+- `wear/src/main/java/com/greglocaltime/glt/wear/`
+  - `WearActivity.kt`: `LocalAmbientModeManager` provided at the top, `GltWearTheme`,
+    `AppScaffold(timeText = { TimeText() })`, asks for coarse location once per launch.
+  - `WearViewModel.kt`: `WearUiState(state, loaded, permissionDenied)`; refreshes the offset per
+    UTC day / after location changes; calls `GltComplicationService.requestUpdate` when the
+    offset changes.
+  - `WearClockScreen.kt`: `ScreenScaffold` + non-scrolling content. Interactive: sky canvas
+    (horizon at 70 %, sun), eyebrow "SUNSET 8:00 PM", big auto-sized `hh:mm` (`BasicText` +
+    `TextAutoSize`, so it never needs scrolling at large fonts) with small ":ss AM", coordinates,
+    offset in glow colour. Ambient: black, no sky, no seconds, `AmbientTickEffect` (~1/min).
+    Previews: Day (large round), Sunset (small round), Ambient. All three rendered fine.
+  - `data/WearRepository.kt`: DataStore `glt_wear_location` (lat, lon, fromDevice, offset,
+    offset day). Same re-anchor rule as the phone (drop offset when the nominal zone changes).
+    Target is fixed at the default 20:00 until sync exists. `refreshOffsetIfNeeded(now)`.
+  - `data/WearLocation.kt`: one-shot coarse fix, providers `fused` → network → gps, 15 s
+    timeout, last-known fallback.
+  - `complication/GltComplicationService.kt`: `SuspendingComplicationDataSourceService`.
+    Text is a `TimeFormatComplicationText` in the GLT zone (`android.icu.util.TimeZone` with
+    `gltTimeZoneId`, NOT `java.util.TimeZone`, which doesn't compile), so the watch face ticks
+    GLT itself. SHORT: "h:mm"/"H:mm", title "GLT". LONG: "h:mm a"/"HH:mm", title
+    "GLT · sunset 8:00 PM". Monochrome sun icon, tap opens the app. Preview data = Baltimore.
+  - `theme/GltWearTheme.kt`: website palette in a Wear M3 `ColorScheme`.
+- `wear/src/main/res/`: strings, `drawable/ic_glt_sun.xml` (complication icon),
+  launcher `mipmap-anydpi/ic_launcher.xml` (adaptive + monochrome) with vector foreground and
+  sunset-gradient background, `xml/backup_rules.xml` + `data_extraction_rules.xml` (exclude the
+  location file, like the phone).
+
+Build status (2026-11-16, after the last edit): `:wear:assembleDebug` ✓, `:wear:lintDebug` ✓
+(the monochrome-icon warning is fixed), `:core:test` 34 ✓, `:app:testDebugUnitTest` 38 ✓.
+No `:wear` unit tests yet (good candidates: `WearRepository` re-anchor/refresh with an
+in-memory DataStore, like the phone's `GltViewModelTest`).
+
+### Next steps for Wear
+
+1. **Get a Wear OS emulator**. None exists yet.
+   `android emulator create --list-profiles` offers no Wear profile. `android sdk list --all`
+   output was saved to `/tmp/glt-sdk-list.txt` (663 lines, may be gone); find the Wear OS system
+   image there (e.g. `system-images;android-36;android-wear;arm64-v8a` or similar), install it with
+   `android sdk install <pkg>`, then create the AVD (Android Studio Device Manager is the easy
+   route; no `avdmanager`/cmdline-tools are installed).
+2. On the watch emulator: install `wear/build/outputs/apk/debug/wear-debug.apk`, grant coarse
+   location (`pm grant`), `adb emu geo fix 151.21 -33.87`, check: GLT time correct, sky/sun,
+   ambient (`adb shell input keyevent KEYCODE_SLEEP` or the emulator's ambient toggle),
+   the complication on a watch face (long-press face → customise → pick "Greg Local Time"),
+   and that it ticks and shows the right time.
+3. Fix whatever the emulator shows, commit + push (Greg wants each stage working and committed
+   before the next; the current commit is explicitly WIP/untested on a device).
+4. Then: Data Layer sync of phone settings (target sunset, clock format; decide whether the
+   watch should use the phone's location / manual location). Privacy policy: the watch uses
+   location only on-device and sends nothing, so no policy change is needed for this stage.
+   A synced manual location would still be on-device only.
+5. Then: Wear widget (Glance Wear). The `wear-widgets` skill has the setup; it's alpha.
+
+## Current state (phone)
+
+- Branch `main`, in sync with `origin/main`; latest commit is the WIP `:wear` module (on top of
+  `7d8a72f`, the `:core` extraction). Repo: `~/Developer/glt-android`.
+- **Settings** (`764df1c`): bottom sheet with manual lat/lon, "Use my location", sunset target,
+  12/24 h, public map section.
+- **Clock screen** (`0c670f0`): sky gradient + horizon + sun (port of `updateSky`), GLT clock,
+  location line, UTC / local / offset row, website palette.
+- **Website extras** (`2fbd862`): Geocoder place names, opt-in public map sharing (iPhone policy
+  rules), map/privacy links, backups exclude location. Sharing only unit-tested (enabling it on an
+  emulator would publish a real point).
+- **Home-screen widget** (`7914f9b`, sizes `0838419`): "Greg Local Time" (2×2) and "GLT wide"
+  (4×1) entries; layout by size: SQUARE / WIDE / LARGE (adds UTC / local / offset). Checked on
+  the emulator at 2×2, 4×1, 4×2, 4×3.
+- **Lock-screen widget** (`135d728`): `widgetCategory="home_screen|keyguard"`; on the keyguard the
+  place/coordinates are hidden. Unit-tested only, **not seen running**: the lock-screen hub is
+  behind the read-only `com.android.systemui.communal_hub` flag, off on the API 37 phone image
+  and the API 35 Play Store tablet image. Needs a real Pixel with "Widgets on lock screen".
+  Greg can't test on a Pixel yet.
+- Privacy policy: Android wording added to the **local** `Greg-local-time/privacy.html`
+  (6 small edits; iPhone parts unchanged). Greg accepted the diff in the IDE; not committed or
+  published from here.
+
+### Commits (newest first)
 
 | Commit | What |
 |---|---|
-| `129540f` | GLT core algorithm (port of web JS) + unit tests |
-| `2f3da1a` | Android Studio project scaffold |
-| `eafd918` | Project setup: theme, launcher icon, Gradle config |
-| `c3b05a1` | Persist daily offset (DataStore) + device location |
+| (latest) | WIP: Wear OS app + complication (builds; not yet run on a device) |
+| `7d8a72f` | Extract shared `:core` module for the watch app |
+| `135d728` | Lock-screen widget category; hide place/coordinates on the keyguard |
+| `0838419` | Widget sizes: wide (4×1) and large layouts, GLT wide entry, loading layout |
+| `7914f9b` | Home-screen widget |
+| `2fbd862` | Place names, opt-in public map sharing, map/privacy links, backup rules |
+| `0c670f0` | Real clock screen |
+| `764df1c` | Settings sheet |
 | `6eb877d` | Re-anchor offset when location moves to a different zone |
-| `764df1c` | Settings sheet: manual location, sunset target, 12/24-hour clock |
-| `0c670f0` | Real clock screen: sky, sun, UTC / local / offset row, website palette |
+| `c3b05a1` | Persist daily offset (DataStore) + device location |
+| `eafd918`, `2f3da1a`, `129540f` | Project setup, scaffold, GLT core algorithm |
 
-### Code map (`app/src/main/java/com/greglocaltime/glt/`)
+## Code map
+
+### `:core` (`core/src/main/kotlin/com/greglocaltime/glt/core/`, plain Kotlin JVM, `kotlin-jvm` plugin)
 
 | File | Role |
 |---|---|
-| `core/GltCalculator.kt` | Plain Kotlin, no Android APIs. NOAA sunset, 9-day linear-fit smoothing, UTC-anchored offset on the branch closest to the previous offset. Line-by-line port of the website's "Ported solar / GLT core". |
-| `core/DailyOffset.kt` | `recomputeOffsetIfNeeded`: computes the offset at most once per UTC day (port of the website function of the same name). |
-| `data/GltSettings.kt`, `data/SettingsRepository.kt` | Two DataStore files: `glt_location` (coords, source, offset + the day *and target* it's for, place name + its coords, last map share; excluded from backup) and `glt_prefs` (target, clock format, map opt-in; backed up). |
-| `location/PlaceNamer.kt` | `GeocoderPlaceNamer`: platform reverse geocoding, "Place, Region", 10 s timeout, null on failure. |
-| `widget/GltWidget.kt` | Classic `AppWidgetProvider` (not Glance, see Decisions). Redraws the sky bitmap and refreshes the offset every 30 min, on resize and on settings changes; the clock is a `TextClock`. |
-| `widget/WidgetLayout.kt` | Pure: size → SQUARE / WIDE / LARGE, clock text size, when to shorten eyebrow/place. |
-| `widget/WidgetClock.kt` | Pure helpers: GLT offset → "GMT±hh:mm" zone ID; TextClock patterns for the app's 12/24 h choice. |
-| `map/PublicMap.kt` | Map/privacy URLs, 0.1° JS-style rounding, hourly limit, `FirestoreMapPointUploader` (same REST call as the website's `logVisit`). |
-| `location/DeviceLocationProvider.kt` | One-shot **coarse** location via `LocationManagerCompat` (no Play services), 10 s timeout, falls back to last known fix. Behind a `LocationProvider` interface. |
-| `ui/GltViewModel.kt` | Combines settings + location status; checks every 30 s for a new UTC day and recomputes; looks up place names; shares GPS fixes to the map when opted in. |
-| `ui/GltScreen.kt` | Main screen: sky, GLT clock, location line, UTC / local / offset row, gear button. Day/sunset/night previews. |
-| `ui/Sky.kt` | Pure port of `updateSky`: `skyState(gltMinutes, target)` → gradient colours, sun x, sun opacity. |
-| `ui/SkyBackground.kt` | Canvas drawing of the sky; CSS-like transitions (2 s colours, 1 s sun). `HORIZON_Y = 0.62`. |
-| `ui/theme/` | Website palette (Ink, Dusk, Horizon, Glow, Paper, Slate); always-dark Material scheme, no dynamic colour. |
-| `ui/SettingsSheet.kt` | `ModalBottomSheet` port of the website's "Location & settings" panel. |
-| `ui/Formatting.kt` | Pure helpers: GLT time / target formatting (12/24 h), coordinate parsing and validation. |
+| `GltCalculator.kt` | NOAA sunset, 9-day linear-fit smoothing, UTC-anchored offset. Line-by-line port of the website's JS. `epochDayOf`, `jsRound`, `nominalZoneOffsetMinutes` are public. |
+| `DailyOffset.kt` | `recomputeOffsetIfNeeded`: at most once per UTC day (port of the JS function). |
+| `Sky.kt` | `skyState(gltMinutes, target)` → gradient colours, sun x, sun opacity (port of `updateSky`). |
+| `ClockFormat.kt` | `ClockText`, `formatGltTime`, `gltMinutesOfDay`, `formatZoneTime`, `zoneLabel`, `formatMinutesOfDay`, `formatCoordinates`. |
+| `GltTimeZone.kt` | `gltTimeZoneId(offset)` → "GMT±hh:mm" (whole minutes, normalised to ±12 h) for system-drawn clocks (phone TextClock, watch complication). |
 
-Tests (`app/src/test/...`): `GltCalculatorTest` (13), `DailyOffsetTest` (6),
-`GltViewModelTest` (16, in-memory DataStore + fake location), `FormattingTest` (9), `SkyTest` (5),
-plus the template example test.
+Tests (`core/src/test/...`): GltCalculator 13, DailyOffset 6, Sky 5, ClockFormat 7, GltTimeZone 3.
+
+### `:app` (`app/src/main/java/com/greglocaltime/glt/`)
+
+| File | Role |
+|---|---|
+| `data/GltSettings.kt`, `data/SettingsRepository.kt` | DataStore `glt_location` (coords, source, offset + its day *and target*, place name, last map share; not backed up) and `glt_prefs` (target, clock format, map opt-in; backed up). `refreshOffsetIfNeeded` shared by app and widget. |
+| `location/DeviceLocationProvider.kt` | One-shot coarse location, no Play services. |
+| `location/PlaceNamer.kt` | `GeocoderPlaceNamer` ("Place, Region"). |
+| `map/PublicMap.kt` | Map/privacy URLs, 0.1° rounding, hourly limit, Firestore REST uploader. |
+| `ui/GltViewModel.kt` | Settings + location; daily recompute; place names; opt-in map share; asks widgets to redraw on displayed changes. |
+| `ui/GltScreen.kt`, `ui/SkyBackground.kt`, `ui/SettingsSheet.kt`, `ui/theme/` | Clock screen, sky drawing, settings sheet, palette. |
+| `ui/Formatting.kt` | Coordinate entry/parsing only (clock formatting moved to `:core`). |
+| `widget/GltWidget.kt` | `GltWidgetProvider` (+ `GltWideWidgetProvider`), render, sky bitmap, TIMEZONE_CHANGED/TIME_SET handling. |
+| `widget/WidgetLayout.kt` | Size → SQUARE/WIDE/LARGE, clock text size, short eyebrow/place, `widgetShowsPlace` (keyguard). |
+| `widget/WidgetClock.kt` | TextClock patterns for 12/24 h. |
+
+Tests (`app/src/test/...`): GltViewModelTest (~25), PublicMapTest, WidgetLayoutTest, WidgetClockTest,
+FormattingTest, example test: 38 total.
 
 ## Decisions
 
-1. **The website JS is the source of truth** for the algorithm. Kotlin must match it
-   within 0.01 minutes. Expected test values were generated by running the verbatim JS
-   with `osascript -l JavaScript` (Node isn't installed). The generator script was in
-   `/tmp/glt-golden/golden.js` and may be gone; it's easy to recreate from `index.html`.
-2. **JS quirks kept on purpose** (could be revisited):
-   - Always divides by 365, even in leap years.
-   - Near polar day/night the 9-day fit uses only days with a sunset and can drift
-     (Tromsø jumps ~108 min in early December, then holds through polar night).
-   - With no previous offset and no sunset, falls back to `round(lon/15)` hours.
-   - Uses JS `Math.round` semantics (halves round up, e.g. -2.5 → -2) via `jsRound`.
-3. **One intentional deviation from the website:** when the location changes to a
-   different nominal zone (`round(lon/15)`), the saved offset is dropped and the new
-   offset is anchored on the new zone. Without this, Baltimore → Sydney gave -12.59 h
-   instead of +11.41 h, and since the app saves the offset it would stick. Same-zone
-   moves still anchor on the previous offset, as the website does. Keep deviations like
-   this out of `GltCalculator` (which stays identical to the JS).
-4. **Location:** coarse permission only, no Play services. Asks once per launch.
-   The automatic lookup at launch doesn't override a manually entered location; tapping
-   "Use my location" always does. Default/fallback is Baltimore (39.29, -76.61).
-5. **Settings behaviour:** the clock format is `null` (follows the device's 12/24 h setting)
-   until chosen. The website defaults to 12 h. A manual location cancels an in-flight GPS lookup.
-   Re-saving identical coordinates, or the same target, doesn't invalidate today's offset.
-   No icons library: the gear is a vector drawable (`res/drawable/ic_settings.xml`).
-6. **Clock screen deviations from the website** (visual only):
-   - Secondary text is translucent paper with a soft ink shadow, not slate: slate is nearly
-     invisible on the daytime sky.
-   - Content is centred in the sky *above* the horizon (62%) so the line and sun don't cross the
-     text on tall phones; on short screens it scrolls past.
-   - Clock size is `clamp(51dp, 13% width, 128dp)` and at most 20% of height (landscape);
-     sized in dp, so it ignores the font-scale setting (it's already huge).
-   - Nothing but the sky is drawn until DataStore has loaded (`GltUiState.loaded`), to avoid a
-     flash of the Baltimore/8 PM defaults.
-   - Location status messages only appear in the settings sheet, as on the website.
-   - Footer text not ported; privacy link lives in settings. Tip jar skipped on purpose.
-7. **Place names:** platform `Geocoder` (Google on most phones) instead of the website's
-   BigDataCloud. Looked up for GPS and manual locations, once per location per session; the
-   default location uses the fixed "Baltimore, MD", like the website. Region is the full
-   `adminArea` ("Maryland"); Android gives no short code.
-8. **Public map sharing** follows the privacy policy's iPhone rules, not the website: opt-in,
-   off by default; GPS fixes only (never manual/default); rounded to 0.1° with JS rounding;
-   at most once an hour (recorded only on success); no place name, device ID or account.
-   The document keeps the website's shape with `city: ""` because the Firestore rules aren't in
-   any repo here and may expect it. Opting in shares the current GPS location right away if due.
-   Never enable it while testing on an emulator: it publishes a real point.
-9. **Data split for backups:** the offset stores the target it was computed for
-   (`offset_target_minutes`), so changing the target only touches the prefs file. Old
-   `glt_settings` data from dev builds is not migrated (app unreleased).
-10. **Widget clock:** a `TextClock` in a custom "GMT±hh:mm" zone shows GLT and is ticked by the
-    launcher, so no app process or minute-by-minute updates are needed. Zone offsets are whole
-    minutes, so the widget's minute can flip up to 30 s before/after the app's (no seconds shown).
-    That's why it's a classic `AppWidgetProvider` + XML: Glance has no TextClock (it would need
-    `AndroidRemoteViews`) and would add a dependency. The 30-minute update (the minimum)
-    redraws the sky and recomputes the daily offset from the *saved* location, so it stays right
-    if the app isn't opened; it never asks for GPS. The picker preview is static ("8:00 PM" at
-    sunset) because a live TextClock there would show device time. Narrow widgets drop "GLT ·"
-    and the region so text fits.
-11. **Dependencies added:** DataStore Preferences 1.3.0, lifecycle runtime/viewmodel
-   compose 2.11.0 (lifecycle bumped from 2.6.1), core-ktx 1.19.1, coroutines-test 1.11.0.
+1. **The website JS is the source of truth** for the algorithm; Kotlin matches it within 0.01 min.
+   Keep deviations out of `GltCalculator`.
+2. **JS quirks kept on purpose:** divide by 365 in leap years; polar-region 9-day fit drift;
+   no-sunset fallback `round(lon/15)` h; JS `Math.round` via `jsRound`.
+3. **One algorithmic deviation:** moving to a different nominal zone drops the saved offset so the
+   new one anchors on the new zone (else Baltimore → Sydney gives -12.59 h). Same rule on the watch.
+4. **Location:** coarse only, no Play services; asked once per launch; automatic lookup never
+   overrides a manual location; default Baltimore (39.29, -76.61).
+5. **Settings:** clock format `null` = follow device; manual location cancels an in-flight GPS
+   lookup; re-saving identical values doesn't invalidate the offset.
+6. **Clock screen deviations from the website** (visual): muted paper + ink shadow instead of slate
+   text; content above the 62 % horizon; clock sized in dp; only the sky until DataStore loads.
+7. **Place names:** platform Geocoder (Google), not BigDataCloud. Default location = "Baltimore, MD".
+8. **Public map sharing:** iPhone policy rules (opt-in, GPS only, 0.1°, hourly, no ID/place);
+   document keeps `city: ""`. Never enable on an emulator.
+9. **Backups:** location file excluded (phone and watch); offset stores the target it was made for.
+10. **Widget clock:** `TextClock` in a "GMT±hh:mm" zone, ticked by the launcher (classic
+    `AppWidgetProvider`, not Glance). 30-min refresh redraws the sky and recomputes the offset from
+    the saved location. Static picker previews; neutral "GLT" loading layout (no TextClock, which
+    would show device time before the zone is set).
+11. **Lock screen:** hide place/coordinates on the keyguard.
+12. **Wear:** standalone (own location) for now; same applicationId as the phone; non-scrolling
+    clock screen with auto-sized time; ambient = black/no sky/no seconds; complication uses a
+    time-format text in the GLT zone so the face ticks it.
+13. **Dependencies:** DataStore 1.3.0, lifecycle 2.11.0, core-ktx 1.19.1, coroutines-test 1.11.0,
+    Compose BOM 2026.02.01 (material3 1.4.0), Wear Compose 1.7.1, complications data source 1.3.0,
+    wear-tooling-preview 1.0.0. AGP 9.5.1, Kotlin 2.2.10, compileSdk/targetSdk 37.
 
-## Next steps
+## Other open items
 
-1. ~~Settings~~: done (`764df1c`).
-2. ~~Real clock screen~~: done (`0c670f0`).
-3. ~~Home-screen widget sizes~~: done. Lock-screen widget: code done, needs a real-device check
-   (see Current state). Then Wear OS (the iPhone app has a watch app and complications).
-4. ~~Website extras~~: done. **Before shipping:** review and publish the privacy-policy edit
-   in the website repo, and do one real sharing test on a phone (then check map.html).
-5. **Play Data Safety form** (when publishing): location shared (approximate, optional,
-   for app functionality/public map), not linked to identity; location sent to Google for
-   place names.
-6. ~~Backups~~: done (location excluded).
-7. Optionally move `~/Documents/GitHub/Greg-local-time` out of iCloud too
-   (`mv ~/Documents/GitHub/Greg-local-time ~/Developer/`).
+1. Lock-screen widget: verify on a real Pixel with "Widgets on lock screen".
+2. Before shipping: publish the privacy-policy edit (website repo); do one real public-map sharing
+   test on a phone and check `map.html`; fill in the Play Data Safety form (approximate location
+   shared optionally for the public map, not linked to identity; location sent to Google for place names).
+3. Optionally move `~/Documents/GitHub/Greg-local-time` out of iCloud.
 
 ## Build & test notes
 
-- No system Java. Prefix Gradle with
-  `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
-- Tests: `./gradlew :app:testDebugUnitTest`. Build: `./gradlew :app:assembleDebug`.
-  If `./gradlew` via the agent's shell hangs without starting, the IDE's `gradle_build` tool works.
-- The IDE deploy tool timed out; installing with
-  `~/Library/Android/sdk/platform-tools/adb install -r app/build/outputs/apk/debug/app-debug.apk` works.
-- If the emulator crashed, the next start can hang on a hidden crash-report consent dialog
-  (`Showing crashdialog to get consent` in its log). Move `/tmp/android-$USER/emu-crash-*.db`
-  aside and cold-boot with `-no-snapshot-load`. Kill emulator/adb by PID, not `pkill -f`
-  (that matches and kills the calling shell too).
-- AVDs: `Medium_Phone_API_37.0` (main) and `medium_tablet` (API 35 Play Store tablet image,
-  created 2026-11-15 to look for the lock-screen hub; ~2.5 GB, delete if not needed). On the
-  tablet AVD a swipe lock was enabled (`locksettings set-disabled false`).
-- Emulator mock location: `adb emu geo fix <lon> <lat>` (e.g. `151.21 -33.87` for Sydney).
-- Tapping the permission dialog via adb is flaky (it animates in). Use
-  `adb shell pm grant/revoke com.greglocaltime.glt android.permission.ACCESS_COARSE_LOCATION`
-  and `pm set-permission-flags ... user-set user-fixed` to simulate "Don't allow".
-- iCloud sync previously created `* 2.xml` duplicates in `app/build/`, breaking the build.
-  Fixed by moving the repo; if it ever recurs, `./gradlew clean`.
-- Pushing from the agent's shell once got a 403; since 2026-11-15 it works. If it fails again,
-  push from Android Studio.
+- No system Java: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
+- **Use the IDE's `gradle_build` tool** (e.g. `:core:test :app:testDebugUnitTest :wear:assembleDebug`).
+  `./gradlew` launched from the agent's shell often hangs without starting.
+- After adding a module or catalog entries, run the IDE's Gradle sync, or previews and the editor
+  won't see the new code.
+- Install with `~/Library/Android/sdk/platform-tools/adb install -r <apk>`.
+- Start emulators detached: `nohup ~/Library/Android/sdk/emulator/emulator -avd <name>
+  -no-snapshot-load -no-snapshot-save -no-boot-anim > /tmp/x.log 2>&1 < /dev/null & disown`.
+  If a previous emulator crashed, move `/tmp/android-$USER/emu-crash-*.db` aside first (a hidden
+  crash-report dialog otherwise blocks boot). Kill emulator/adb by PID, never `pkill -f`
+  (it kills the calling shell). If `adb` hangs, kill `pgrep -x adb` and `adb start-server` detached.
+- AVDs: `Medium_Phone_API_37.0` (main), `medium_tablet` (API 35 Play Store tablet, ~2.5 GB, made
+  for the lock-screen hub check; swipe lock enabled; can be deleted). No Wear AVD yet.
+- Launcher automation: long-press needs `motionevent DOWN`, ~1.5 s wait, `motionevent UP`; check the
+  screen after every step (taps drift when menus close). Widget picker: home long-press →
+  Widgets → search "Greg".
+- Emulator mock location: `adb emu geo fix <lon> <lat>`. Permissions: `adb shell pm grant ...`.
+- `git push` from the agent's shell works (once 403'd; fall back to Android Studio if so).

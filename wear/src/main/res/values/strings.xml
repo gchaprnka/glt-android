@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Greg Local Time</string>
+    <string name="complication_label">Greg Local Time</string>
+    <string name="complication_title">GLT</string>
+    <string name="complication_long_title">GLT · sunset %1$s</string>
+    <string name="eyebrow">Sunset %1$s</string>
+    <string name="offset_value">%1$+.2fh</string>
+    <string name="time_placeholder">--:--</string>
+    <string name="location_denied">Location off · using default</string>
+</resources>

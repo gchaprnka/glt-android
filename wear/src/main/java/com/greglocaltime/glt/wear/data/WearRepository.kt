@@ -1,0 +1,109 @@
+package com.greglocaltime.glt.wear.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.greglocaltime.glt.core.GltCalculator
+import com.greglocaltime.glt.core.recomputeOffsetIfNeeded
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+
+/**
+ * What the watch knows. For now the watch is standalone: its own location and the default sunset
+ * target (syncing the phone's settings is a later step).
+ */
+data class WearState(
+    val latitude: Double = DEFAULT_LATITUDE,
+    val longitude: Double = DEFAULT_LONGITUDE,
+    /** False until the watch has had a location fix (Baltimore is the web app's default). */
+    val fromDevice: Boolean = false,
+    val offsetMinutes: Double? = null,
+    val offsetUtcEpochDay: Long? = null,
+) {
+    val targetSunsetMinutes: Int get() = GltCalculator.DEFAULT_TARGET_SUNSET_MINUTES.toInt()
+
+    companion object {
+        const val DEFAULT_LATITUDE = 39.29
+        const val DEFAULT_LONGITUDE = -76.61
+    }
+}
+
+private val Context.wearLocationStore: DataStore<Preferences> by preferencesDataStore(name = "glt_wear_location")
+
+/** DataStore for [WearState]. Excluded from backup (res/xml), like the phone's location file. */
+class WearRepository(private val store: DataStore<Preferences>) {
+
+    val state: Flow<WearState> = store.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it.toState() }
+        .distinctUntilChanged()
+
+    /**
+     * Same rule as the phone app: a new location invalidates today's offset; within the same
+     * nominal zone the old offset stays as the branch anchor, across zones it's dropped.
+     */
+    suspend fun setLocation(latitude: Double, longitude: Double) {
+        store.edit { p ->
+            p[FROM_DEVICE] = true
+            val oldLat = p[LATITUDE] ?: WearState.DEFAULT_LATITUDE
+            val oldLon = p[LONGITUDE] ?: WearState.DEFAULT_LONGITUDE
+            if (latitude == oldLat && longitude == oldLon) return@edit
+            if (GltCalculator.nominalZoneOffsetMinutes(oldLon) != GltCalculator.nominalZoneOffsetMinutes(longitude)) {
+                p.remove(OFFSET)
+            }
+            p[LATITUDE] = latitude
+            p[LONGITUDE] = longitude
+            p.remove(OFFSET_DAY)
+        }
+    }
+
+    /** Computes and saves today's offset if missing or stale, and returns the up-to-date state. */
+    suspend fun refreshOffsetIfNeeded(nowEpochMillis: Long): WearState {
+        val s = state.first()
+        val fresh = recomputeOffsetIfNeeded(
+            nowEpochMillis = nowEpochMillis,
+            latitude = s.latitude,
+            longitude = s.longitude,
+            targetSunsetMinutes = s.targetSunsetMinutes.toDouble(),
+            previousOffsetMinutes = s.offsetMinutes,
+            cachedForUtcEpochDay = s.offsetUtcEpochDay,
+        ) ?: return s
+        store.edit { p ->
+            // Skip if the location moved while computing; the next refresh picks it up.
+            if ((p[LATITUDE] ?: WearState.DEFAULT_LATITUDE) != s.latitude ||
+                (p[LONGITUDE] ?: WearState.DEFAULT_LONGITUDE) != s.longitude
+            ) return@edit
+            p[OFFSET] = fresh.offsetMinutes
+            p[OFFSET_DAY] = fresh.utcEpochDay
+        }
+        return state.first()
+    }
+
+    private fun Preferences.toState() = WearState(
+        latitude = this[LATITUDE] ?: WearState.DEFAULT_LATITUDE,
+        longitude = this[LONGITUDE] ?: WearState.DEFAULT_LONGITUDE,
+        fromDevice = this[FROM_DEVICE] ?: false,
+        offsetMinutes = this[OFFSET],
+        offsetUtcEpochDay = this[OFFSET_DAY],
+    )
+
+    companion object {
+        private val LATITUDE = doublePreferencesKey("latitude")
+        private val LONGITUDE = doublePreferencesKey("longitude")
+        private val FROM_DEVICE = booleanPreferencesKey("from_device")
+        private val OFFSET = doublePreferencesKey("offset_minutes")
+        private val OFFSET_DAY = longPreferencesKey("offset_utc_epoch_day")
+
+        fun create(context: Context) = WearRepository(context.applicationContext.wearLocationStore)
+    }
+}

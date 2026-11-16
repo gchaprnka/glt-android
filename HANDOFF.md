@@ -8,8 +8,7 @@ This repo is the Android app. The website at `~/Documents/GitHub/Greg-local-time
 
 ## Current state
 
-- Branch `main`; `origin/main` is at `6eb877d`, so the commits after it are not pushed
-  (pushing works from Android Studio, not from the agent's shell).
+- Branch `main`, in sync with `origin/main` (github.com/gchaprnka/glt-android).
 - Repo lives at `~/Developer/glt-android` (moved out of iCloud-synced `~/Documents`).
 - 66 unit tests pass; debug build and lint OK. Runs on the `Medium_Phone_API_37.0` emulator.
 - **Settings** (committed `764df1c`): gear → bottom sheet with manual lat/lon, "Use my location",
@@ -164,5 +163,5 @@ plus the template example test.
   and `pm set-permission-flags ... user-set user-fixed` to simulate "Don't allow".
 - iCloud sync previously created `* 2.xml` duplicates in `app/build/`, breaking the build.
   Fixed by moving the repo; if it ever recurs, `./gradlew clean`.
-- Pushing from the agent's shell got a 403 (its GitHub credentials lack write access);
-  pushing from Android Studio worked.
+- Pushing from the agent's shell once got a 403; since 2026-11-15 it works. If it fails again,
+  push from Android Studio.

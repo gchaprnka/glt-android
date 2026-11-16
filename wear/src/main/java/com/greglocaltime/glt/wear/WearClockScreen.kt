@@ -73,7 +73,8 @@ fun WearClockScreen(ui: WearUiState) {
             }
         }
     }
-    val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
+    // The phone's choice if it sent one, else the watch's own setting (like the phone's "device").
+    val use24Hour = ui.state.use24HourClock ?: DateFormat.is24HourFormat(LocalContext.current)
     ScreenScaffold { WearClockContent(ui, now, use24Hour, ambient) }
 }
 

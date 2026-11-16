@@ -6,7 +6,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.greglocaltime.glt.core.GltCalculator
+import com.greglocaltime.glt.core.SyncedSettings
 import com.greglocaltime.glt.wear.complication.GltComplicationService
+import com.greglocaltime.glt.wear.data.PhoneSettings
 import com.greglocaltime.glt.wear.data.WearLocation
 import com.greglocaltime.glt.wear.data.WearRepository
 import com.greglocaltime.glt.wear.data.WearState
@@ -34,7 +36,10 @@ class WearViewModel(
     private val repository: WearRepository,
     private val location: WearLocation?,
     private val clock: () -> Long = System::currentTimeMillis,
-    private val onOffsetChanged: () -> Unit = {},
+    /** Called when anything the complication shows changes (offset, target, clock format). */
+    private val onComplicationDataChanged: () -> Unit = {},
+    /** The phone app's latest settings, or null without a phone. */
+    private val fetchPhoneSettings: suspend () -> SyncedSettings? = { null },
     dayCheckIntervalMillis: Long = 60_000,
 ) : ViewModel() {
 
@@ -52,9 +57,17 @@ class WearViewModel(
                 repository.refreshOffsetIfNeeded(clock())
             }
         }
-        // Watch faces render GLT from the offset, so tell them when it changes.
+        // Watch faces render GLT from the offset, so tell them when it (or the format) changes.
         viewModelScope.launch {
-            repository.state.map { it.offsetMinutes }.distinctUntilChanged().drop(1).collect { onOffsetChanged() }
+            repository.state
+                .map { Triple(it.offsetMinutes, it.targetSunsetMinutes, it.use24HourClock) }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { onComplicationDataChanged() }
+        }
+        // Catch up with the phone's settings (the listener service handles later changes).
+        viewModelScope.launch {
+            fetchPhoneSettings()?.let { repository.setSyncedSettings(it) }
         }
     }
 
@@ -90,7 +103,8 @@ class WearViewModel(
                 WearViewModel(
                     repository = WearRepository.create(app),
                     location = WearLocation(app),
-                    onOffsetChanged = { GltComplicationService.requestUpdate(app) },
+                    onComplicationDataChanged = { GltComplicationService.requestUpdate(app) },
+                    fetchPhoneSettings = { PhoneSettings.fetch(app) },
                 )
             }
         }

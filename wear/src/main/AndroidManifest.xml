@@ -30,6 +30,19 @@
             </intent-filter>
         </activity>
 
+        <!-- The phone app's sunset target and clock format (Wearable Data Layer). -->
+        <service
+            android:name=".data.PhoneSettingsListenerService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data
+                    android:host="*"
+                    android:path="/glt/settings"
+                    android:scheme="wear" />
+            </intent-filter>
+        </service>
+
         <!--
             Watch-face complication. The text is a time format in a "GMT±hh:mm" zone, so the watch
             face ticks GLT itself; hourly updates only refresh the (slowly changing) offset.

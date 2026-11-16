@@ -2,6 +2,7 @@ package com.greglocaltime.glt.ui
 
 import com.greglocaltime.glt.core.DailyOffset
 import com.greglocaltime.glt.core.GltCalculator
+import com.greglocaltime.glt.core.SyncedSettings
 import com.greglocaltime.glt.data.GltSettings
 import com.greglocaltime.glt.data.LocationSource
 import com.greglocaltime.glt.data.SettingsRepository
@@ -38,15 +39,32 @@ class GltViewModelTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private var widgetUpdates = 0
+    private val watchSent = mutableListOf<SyncedSettings>()
     private fun newViewModel() = GltViewModel(
         repository, location, namer, map, clock = { now }, dayCheckIntervalMillis = 30_000,
         onDisplayedSettingsChanged = { widgetUpdates++ },
+        watchPublisher = { watchSent += it },
     )
     private fun settings(): GltSettings = runBlocking { repository.settings.first() }
     private fun offset(lat: Double, lon: Double, prev: Double?, target: Int = 20 * 60) =
         GltCalculator(targetSunsetMinutes = target.toDouble()).offsetMinutes(now, lat, lon, prev)
     private fun saveTodayOffset(value: Double) = runBlocking {
         repository.saveOffset(repository.settings.first(), DailyOffset(value, GltCalculator.epochDayOf(now)))
+    }
+
+    @Test
+    fun sendsTargetAndClockFormatToWatchOnStartAndChangeOnly() {
+        val vm = newViewModel()
+        assertEquals(listOf(SyncedSettings(20 * 60, null)), watchSent) // catch-up at start
+
+        vm.setTargetSunsetMinutes(19 * 60 + 30)
+        vm.setUse24HourClock(true)
+        // Location, offset and place-name changes aren't sent.
+        vm.setManualLocation(-33.87, 151.21)
+        assertEquals(
+            listOf(SyncedSettings(20 * 60, null), SyncedSettings(19 * 60 + 30, null), SyncedSettings(19 * 60 + 30, true)),
+            watchSent,
+        )
     }
 
     @Test

@@ -34,15 +34,20 @@ class GltComplicationService : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
         val state = WearRepository.create(this).refreshOffsetIfNeeded(System.currentTimeMillis())
         val offset = state.offsetMinutes ?: return null
-        return build(request.complicationType, offset, state.targetSunsetMinutes)
+        val use24Hour = state.use24HourClock ?: DateFormat.is24HourFormat(this)
+        return build(request.complicationType, offset, state.targetSunsetMinutes, use24Hour)
     }
 
     /** Shown in the watch-face editor: GLT for Baltimore at the default target. */
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
-        build(type, offsetMinutes = PREVIEW_OFFSET_MINUTES, targetMinutes = 20 * 60)
+        build(type, PREVIEW_OFFSET_MINUTES, targetMinutes = 20 * 60, use24Hour = DateFormat.is24HourFormat(this))
 
-    private fun build(type: ComplicationType, offsetMinutes: Double, targetMinutes: Int): ComplicationData? {
-        val use24Hour = DateFormat.is24HourFormat(this)
+    private fun build(
+        type: ComplicationType,
+        offsetMinutes: Double,
+        targetMinutes: Int,
+        use24Hour: Boolean,
+    ): ComplicationData? {
         val zone = TimeZone.getTimeZone(gltTimeZoneId(offsetMinutes))
         val title = PlainComplicationText.Builder(getString(R.string.complication_title)).build()
         val description = PlainComplicationText.Builder(getString(R.string.app_name)).build()

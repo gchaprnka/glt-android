@@ -6,7 +6,7 @@ Greg Local Time (GLT) is a clock where sunset is always at a fixed time (default
 This repo is the Android app (phone + Wear OS). The website at `~/Documents/GitHub/Greg-local-time`
 (`index.html`) is the reference implementation. Its `privacy.html` also covers the iPhone app.
 
-## ▶ Where to pick up: Wear OS (app + complication verified on the emulator; next: Data Layer sync)
+## ▶ Where to pick up: Wear OS settings sync (code + unit tests done; end-to-end needs a paired phone)
 
 Greg's order: widget sizes ✅ → lock-screen widget ✅ (code; real-device check pending) → **Wear OS**.
 
@@ -15,8 +15,36 @@ Greg's order: widget sizes ✅ → lock-screen widget ✅ (code; real-device che
 1. ✅ **`:core` module** (committed `7d8a72f`, pushed): shared plain-Kotlin code for phone + watch.
 2. ✅ **`:wear` app**: verified on the Wear OS 7.0 emulator (2026-11-16), see below.
 3. ✅ **Complication**: verified on the emulator's default face ("Offhand").
-4. ⬜ Later: phone → watch settings sync (Wearable Data Layer: target sunset, 12/24 h, maybe
-   location), then a Wear widget (Glance Wear / Remote Compose; still alpha, see the `wear-widgets` skill).
+4. 🟡 **Phone → watch settings sync** (Wearable Data Layer): target sunset + 12/24 h. Location is
+   NOT synced (watch keeps its own; open question for Greg). Unit-tested; **not yet seen working
+   end-to-end** (see below).
+5. ⬜ Then a Wear widget (Glance Wear / Remote Compose; still alpha, see the `wear-widgets` skill).
+
+### Settings sync (2026-11-16)
+
+- `:core` `SyncedSettings`: path `/glt/settings`, keys `target_sunset_minutes` (Int) and
+  `clock_format` (Int: 0 = follow device, 12, 24, since DataMap has no nullable boolean);
+  `fromValues` rejects a missing/out-of-range target.
+- Phone: `watch/WatchSettingsPublisher.kt` (`DataLayerWatchSettingsPublisher`: urgent
+  `putDataItem`, failures only logged at debug, tag `GltWatchSync`). `GltViewModel` publishes
+  `(target, use24HourClock)` at start (catch-up) and on change; location/offset/name changes aren't sent.
+- Watch: `data/PhoneSettings.kt`: `PhoneSettingsListenerService` (manifest: `DATA_CHANGED`,
+  `wear://*/glt/settings`) saves settings, recomputes the offset, refreshes complications;
+  `PhoneSettings.fetch` pulls the latest item when the app opens (`WearViewModel`).
+  `WearRepository` stores target + clock format and `offset_target_minutes` (like the phone: a new
+  target makes today's offset stale but keeps it as the anchor; older offsets with no recorded
+  target count as made for 20:00). Screen + complication use the synced format, else the watch's own.
+- Deps: `play-services-wearable` 20.0.1 + `kotlinx-coroutines-play-services` (both apps). This is
+  the first Play-services dependency in the phone app (location still doesn't use Play services).
+- Tests: core `SyncedSettingsTest` 3, app `GltViewModelTest` +1, wear `WearRepositoryTest` 5,
+  `WearViewModelTest` 3. Totals: core 37, app 39, wear 11.
+- On the emulator: the new watch build runs fine with no phone (defaults, no crash).
+  **End-to-end not checked**: the phone AVD has no Wear OS companion app (needs a Play Store
+  sign-in, Greg's step). To test: install the Wear OS app on the phone, pair with Android Studio's
+  Device Manager → "Pair Wearable", install both debug APKs (same debug key, so the Data Layer
+  accepts them), change the target / 24 h on the phone, and check the watch app + complication.
+- Privacy: only the target and clock format go between Greg's own devices (via Play services);
+  no location, so no policy change.
 
 ### Wear files (committed as WIP on 2026-11-16, see the latest commit)
 
@@ -77,12 +105,9 @@ Build status (2026-11-16, after the ambient fix): `:wear:assembleDebug` ✓, `:w
 
 ### Next steps for Wear
 
-1. Data Layer sync of phone settings (target sunset, clock format; decide whether the
-   watch should use the phone's location / manual location). Privacy policy: the watch uses
-   location only on-device and sends nothing, so no policy change is needed for this stage.
-   A synced manual location would still be on-device only.
-2. Then: Wear widget (Glance Wear). The `wear-widgets` skill has the setup; it's alpha.
-3. Nice to have: `WearRepository` unit tests (re-anchor/refresh with an in-memory DataStore).
+1. Greg: pair the emulators (or real devices) and check sync end-to-end (see above).
+2. Decide whether the watch should follow the phone's location (e.g. only a manual one).
+3. Then: Wear widget (Glance Wear). The `wear-widgets` skill has the setup; it's alpha.
 
 <!-- old step list, superseded:
 4. Then: Data Layer sync of phone settings (target sunset, clock format; decide whether the

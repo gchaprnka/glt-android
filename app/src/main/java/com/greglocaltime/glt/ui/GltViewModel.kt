@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.greglocaltime.glt.core.GltCalculator
+import com.greglocaltime.glt.core.SyncedSettings
 import com.greglocaltime.glt.data.GltSettings
 import com.greglocaltime.glt.data.LocationSource
 import com.greglocaltime.glt.data.SettingsRepository
@@ -16,6 +17,8 @@ import com.greglocaltime.glt.location.PlaceNamer
 import com.greglocaltime.glt.map.FirestoreMapPointUploader
 import com.greglocaltime.glt.map.MapPointUploader
 import com.greglocaltime.glt.map.PublicMap
+import com.greglocaltime.glt.watch.DataLayerWatchSettingsPublisher
+import com.greglocaltime.glt.watch.WatchSettingsPublisher
 import com.greglocaltime.glt.widget.GltWidget
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -53,6 +56,8 @@ class GltViewModel(
     private val dayCheckIntervalMillis: Long = 30_000,
     /** Called when anything the home-screen widget shows changes (location, target, offset, format, name). */
     private val onDisplayedSettingsChanged: () -> Unit = {},
+    /** Sends the sunset target and clock format to the watch app (not the location). */
+    private val watchPublisher: WatchSettingsPublisher = WatchSettingsPublisher {},
 ) : ViewModel() {
 
     private val locationStatus = MutableStateFlow(LocationStatus.IDLE)
@@ -77,6 +82,13 @@ class GltViewModel(
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { onDisplayedSettingsChanged() }
+        }
+        // Keep the watch app in step: at start (catch-up) and whenever the target or format changes.
+        viewModelScope.launch {
+            repository.settings
+                .map { SyncedSettings(it.targetSunsetMinutes, it.use24HourClock) }
+                .distinctUntilChanged()
+                .collect { watchPublisher.publish(it) }
         }
         // Look up a place name for each new GPS/manual location (once per location per session).
         viewModelScope.launch {
@@ -183,6 +195,7 @@ class GltViewModel(
                     placeNamer = GeocoderPlaceNamer(app),
                     mapUploader = FirestoreMapPointUploader(),
                     onDisplayedSettingsChanged = { GltWidget.requestUpdate(app) },
+                    watchPublisher = DataLayerWatchSettingsPublisher(app),
                 )
             }
         }

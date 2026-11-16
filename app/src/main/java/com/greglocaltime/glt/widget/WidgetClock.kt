@@ -1,25 +1,6 @@
 package com.greglocaltime.glt.widget
 
-import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.roundToInt
-
-/**
- * Time-zone ID that makes a `TextClock` show GLT: GLT is UTC + offset, and a custom
- * "GMT+hh:mm" zone is exactly that, so the launcher ticks the clock with no app process running.
- *
- * Zone offsets are whole minutes, so the GLT offset is rounded to the nearest minute: the widget's
- * minute changes up to 30 s before/after the app's (the widget doesn't show seconds).
- * Normalised to (-12 h, +12 h] because only the time of day matters and huge custom offsets
- * aren't valid zone IDs.
- */
-fun gltTimeZoneId(offsetMinutes: Double): String {
-    var minutes = offsetMinutes.roundToInt().mod(MINUTES_PER_DAY)
-    if (minutes > MINUTES_PER_DAY / 2) minutes -= MINUTES_PER_DAY
-    val sign = if (minutes < 0) '-' else '+'
-    val a = abs(minutes)
-    return String.format(Locale.ROOT, "GMT%c%02d:%02d", sign, a / 60, a % 60)
-}
+// The GLT zone ID for TextClock (gltTimeZoneId) is shared with the watch: see :core GltTimeZone.kt.
 
 /** `TextClock` patterns for the time and the separate, smaller AM/PM. */
 data class WidgetClockFormats(
@@ -49,5 +30,3 @@ fun smallClockFormats(use24HourClock: Boolean?): Pair<String, String> = when (us
     false -> "h:mm a" to "h:mm a"
     null -> "h:mm a" to "HH:mm"
 }
-
-private const val MINUTES_PER_DAY = 24 * 60

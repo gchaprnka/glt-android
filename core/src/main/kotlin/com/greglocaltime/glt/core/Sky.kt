@@ -1,4 +1,4 @@
-package com.greglocaltime.glt.ui
+package com.greglocaltime.glt.core
 
 import kotlin.math.abs
 import kotlin.math.floor

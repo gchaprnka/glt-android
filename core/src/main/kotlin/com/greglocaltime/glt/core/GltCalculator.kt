@@ -105,13 +105,13 @@ class GltCalculator(
         private const val RAD = PI / 180
         private const val DEG = 180 / PI
 
-        internal fun epochDayOf(epochMillis: Long): Long = Math.floorDiv(epochMillis, MILLIS_PER_DAY)
+        fun epochDayOf(epochMillis: Long): Long = Math.floorDiv(epochMillis, MILLIS_PER_DAY)
 
         /** Whole-hour "solar zone" offset for a longitude: `round(lon / 15)` hours, in minutes. */
         fun nominalZoneOffsetMinutes(longitude: Double): Double = jsRound(longitude / 15) * 60
 
         /** JavaScript `Math.round` semantics: halves round toward +∞ (e.g. -2.5 → -2). */
-        internal fun jsRound(x: Double): Double {
+        fun jsRound(x: Double): Double {
             val f = floor(x)
             return if (x - f >= 0.5) f + 1 else f
         }

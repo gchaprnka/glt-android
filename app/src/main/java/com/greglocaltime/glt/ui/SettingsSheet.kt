@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.greglocaltime.glt.R
+import com.greglocaltime.glt.core.formatMinutesOfDay
 import com.greglocaltime.glt.data.GltSettings
 
 /** The web app's "Location & settings" panel, as a bottom sheet. */

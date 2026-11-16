@@ -1,4 +1,4 @@
-package com.greglocaltime.glt.ui
+package com.greglocaltime.glt.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

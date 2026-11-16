@@ -1,0 +1,19 @@
+<!doctype html>
+<!-- Play Store icon, 512×512. Same design as the launcher icon (res/drawable/ic_launcher_*.xml):
+     the adaptive icon's visible 72×72 centre, full-bleed (Play rounds the corners itself).
+     Render: see play/README.md. -->
+<!-- opacity .996 (alpha 254) keeps an alpha channel in Chrome's PNG: Play wants a 32-bit PNG. -->
+<html lang="en"><head><title>GLT icon</title><style>html,body{margin:0;background:transparent}svg{display:block;opacity:.996}</style></head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="18 18 72 72">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4A3B6B"/>
+      <stop offset="1" stop-color="#E8734A"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="108" height="108" fill="url(#sky)"/>
+  <path d="M40,60a14,14 0,0 1,28 0z" fill="#F4B860"/>
+  <rect x="30" y="61" width="48" height="2" fill="#FBF4E8" fill-opacity="0.6"/>
+</svg>
+</body></html>

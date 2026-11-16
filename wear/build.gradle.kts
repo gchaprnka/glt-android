@@ -2,9 +2,17 @@
  * Wear OS app: GLT over the sky, plus a watch-face complication.
  * Same applicationId as the phone app so Play pairs them and the Data Layer can sync settings later.
  */
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+}
+
+// Play upload key, shared with the phone app. keystore.properties (git-ignored) holds storeFile,
+// storePassword, keyAlias, keyPassword; without it release builds are left unsigned.
+val uploadKeystore = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
 android {
@@ -24,8 +32,20 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        if (!uploadKeystore.isEmpty) {
+            create("upload") {
+                storeFile = rootProject.file(uploadKeystore.getProperty("storeFile"))
+                storePassword = uploadKeystore.getProperty("storePassword")
+                keyAlias = uploadKeystore.getProperty("keyAlias")
+                keyPassword = uploadKeystore.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfigs.findByName("upload")?.let { signingConfig = it }
             // Full R8. (The template's experimental packageScope produced a release build that
             // crashed at launch with IllegalAccessError in kotlin.sequences.)
             optimization {

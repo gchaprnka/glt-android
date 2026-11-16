@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- Play Store feature graphic, 1024×500. Website/app palette: dusk #4A3B6B → horizon #E8734A,
+     sun #F4B860, paper #FBF4E8. Text stays in the centre (Play may crop the edges).
+     Render: see play/README.md. -->
+<html lang="en"><head><title>GLT feature graphic</title><style>
+  html,body{margin:0;width:1024px;height:500px;overflow:hidden}
+  .sky{position:absolute;inset:0;background:linear-gradient(#2E2A4F 0%,#4A3B6B 35%,#B05E5A 72%,#E8734A 100%)}
+  .glow{position:absolute;left:800px;top:351px;width:300px;height:300px;margin:-150px 0 0 -150px;
+        border-radius:50%;background:radial-gradient(rgba(244,184,96,.55),rgba(244,184,96,0) 65%)}
+  .sun{position:absolute;left:800px;top:351px;width:56px;height:56px;margin:-28px 0 0 -28px;
+       border-radius:50%;background:#F4B860}
+  .horizon{position:absolute;left:0;right:0;top:350px;height:2px;background:rgba(251,244,232,.45)}
+  .text{position:absolute;left:96px;top:118px;color:#FBF4E8;
+        font-family:Menlo,"SF Mono",ui-monospace,monospace}
+  .eyebrow{font-size:20px;letter-spacing:.32em;opacity:.8}
+  .time{font-size:120px;line-height:1.05;letter-spacing:.02em;text-shadow:0 2px 12px rgba(18,24,43,.35)}
+  .tag{font-size:26px;opacity:.92}
+</style></head>
+<body>
+  <div class="sky"></div>
+  <div class="glow"></div>
+  <div class="horizon"></div>
+  <div class="sun"></div>
+  <div class="text">
+    <div class="eyebrow">GREG LOCAL TIME</div>
+    <div class="time">8:00 PM</div>
+    <div class="tag">Sunset, every day, everywhere.</div>
+  </div>
+</body></html>

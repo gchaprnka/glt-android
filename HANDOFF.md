@@ -275,6 +275,22 @@ FormattingTest, example test: 38 total.
    shared optionally for the public map, not linked to identity; location sent to Google for place names).
 3. Optionally move `~/Documents/GitHub/Greg-local-time` out of iCloud.
 
+## Play Store prep (2026-11-16)
+
+- Listing text, App content answers (Data safety, content rating, target audience), Wear opt-in
+  steps and release/closed-test steps are in Greg's Claude doc "Greg Local Time — Play Store
+  listing kit" (https://claude.ai/artifact/13uBpL4Ugux1w9xTwfWaCa).
+- Assets in `play/` (see `play/README.md`): 512 icon, 1024×500 feature graphic, 4 phone and 4 Wear
+  screenshots from the release builds on the emulators.
+- The phone launcher icon was still the template's Android robot; it now uses the watch's
+  sunset-sun adaptive icon (template webp mipmaps deleted; minSdk 26 so adaptive covers all).
+  Not yet seen on a launcher (the phone emulator's launcher stopped responding).
+- Release signing: both modules read `keystore.properties` (git-ignored: storeFile,
+  storePassword, keyAlias, keyPassword) into an `upload` signing config; without it release
+  builds stay unsigned. Greg creates the upload key (command in the doc).
+- Merged release manifests: phone COARSE_LOCATION + INTERNET, watch COARSE_LOCATION; no AD_ID.
+- Phone Settings sheet and manual coordinates checked in the release build on the emulator.
+
 ## Release builds (2026-11-16)
 
 - The template's `optimization { packageScope = androidx/kotlin/kotlinx }` (experimental, and

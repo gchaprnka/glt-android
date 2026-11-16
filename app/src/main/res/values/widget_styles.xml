@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widget text on the sky: paper colour, monospace, soft ink shadow (as in the app). -->
+    <style name="GltWidgetText">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textColor">#FFFBF4E8</item>
+        <item name="android:shadowColor">#7312182B</item>
+        <item name="android:shadowRadius">6</item>
+        <item name="android:shadowDx">0</item>
+        <item name="android:shadowDy">0</item>
+    </style>
+
+    <style name="GltWidgetText.Muted">
+        <item name="android:textColor">#BFFBF4E8</item>
+    </style>
+</resources>

@@ -11,7 +11,7 @@ This repo is the Android app. The website at `~/Documents/GitHub/Greg-local-time
 - Branch `main`; `origin/main` is at `6eb877d`, so the commits after it are not pushed
   (pushing works from Android Studio, not from the agent's shell).
 - Repo lives at `~/Developer/glt-android` (moved out of iCloud-synced `~/Documents`).
-- 61 unit tests pass; debug build and lint OK. Runs on the `Medium_Phone_API_37.0` emulator.
+- 66 unit tests pass; debug build and lint OK. Runs on the `Medium_Phone_API_37.0` emulator.
 - **Settings** (committed `764df1c`): gear → bottom sheet with manual lat/lon, "Use my location",
   sunset target (`TimePickerDialog`), 12/24-hour toggle. Verified on the emulator, including
   persistence across force-stop/relaunch.
@@ -19,6 +19,9 @@ This repo is the Android app. The website at `~/Documents/GitHub/Greg-local-time
   (port of `updateSky`), GLT clock, "Greg Local Time · right now", location line with
   coloured source tag, UTC / device-local / offset row, website palette everywhere.
   Checked in previews (day/sunset/night) and on the emulator, portrait and landscape.
+- **Home-screen widget** (2026-11-15): `widget/GltWidget.kt`, 2×2 default, resizable. Checked on
+  the emulator: correct GLT time for Sydney, ticks on its own, sky/sun at the right position,
+  tap opens the app, switching to 24 h in the app updates it immediately.
 - **Website extras** (2026-11-15): checked on the emulator: GPS fix in Sydney showed
   "Darlinghurst, New South Wales — 33.87°S, 151.21°E (GPS)" (Android gives the suburb), map link
   appeared and opens the browser, settings section renders with sharing off. Sharing itself was
@@ -51,6 +54,8 @@ This repo is the Android app. The website at `~/Documents/GitHub/Greg-local-time
 | `core/DailyOffset.kt` | `recomputeOffsetIfNeeded`: computes the offset at most once per UTC day (port of the website function of the same name). |
 | `data/GltSettings.kt`, `data/SettingsRepository.kt` | Two DataStore files: `glt_location` (coords, source, offset + the day *and target* it's for, place name + its coords, last map share; excluded from backup) and `glt_prefs` (target, clock format, map opt-in; backed up). |
 | `location/PlaceNamer.kt` | `GeocoderPlaceNamer`: platform reverse geocoding, "Place, Region", 10 s timeout, null on failure. |
+| `widget/GltWidget.kt` | Classic `AppWidgetProvider` (not Glance, see Decisions). Redraws the sky bitmap and refreshes the offset every 30 min, on resize and on settings changes; the clock is a `TextClock`. |
+| `widget/WidgetClock.kt` | Pure helpers: GLT offset → "GMT±hh:mm" zone ID; TextClock patterns for the app's 12/24 h choice. |
 | `map/PublicMap.kt` | Map/privacy URLs, 0.1° JS-style rounding, hourly limit, `FirestoreMapPointUploader` (same REST call as the website's `logVisit`). |
 | `location/DeviceLocationProvider.kt` | One-shot **coarse** location via `LocationManagerCompat` (no Play services), 10 s timeout, falls back to last known fix. Behind a `LocationProvider` interface. |
 | `ui/GltViewModel.kt` | Combines settings + location status; checks every 30 s for a new UTC day and recomputes; looks up place names; shares GPS fixes to the map when opted in. |
@@ -114,20 +119,31 @@ plus the template example test.
 9. **Data split for backups:** the offset stores the target it was computed for
    (`offset_target_minutes`), so changing the target only touches the prefs file. Old
    `glt_settings` data from dev builds is not migrated (app unreleased).
-10. **Dependencies added:** DataStore Preferences 1.3.0, lifecycle runtime/viewmodel
+10. **Widget clock:** a `TextClock` in a custom "GMT±hh:mm" zone shows GLT and is ticked by the
+    launcher, so no app process or minute-by-minute updates are needed. Zone offsets are whole
+    minutes, so the widget's minute can flip up to 30 s before/after the app's (no seconds shown).
+    That's why it's a classic `AppWidgetProvider` + XML: Glance has no TextClock (it would need
+    `AndroidRemoteViews`) and would add a dependency. The 30-minute update (the minimum)
+    redraws the sky and recomputes the daily offset from the *saved* location, so it stays right
+    if the app isn't opened; it never asks for GPS. The picker preview is static ("8:00 PM" at
+    sunset) because a live TextClock there would show device time. Narrow widgets drop "GLT ·"
+    and the region so text fits.
+11. **Dependencies added:** DataStore Preferences 1.3.0, lifecycle runtime/viewmodel
    compose 2.11.0 (lifecycle bumped from 2.6.1), core-ktx 1.19.1, coroutines-test 1.11.0.
 
 ## Next steps
 
 1. ~~Settings~~: done (`764df1c`).
 2. ~~Real clock screen~~: done (`0c670f0`).
-3. ~~Website extras~~: done. **Before shipping:** review and publish the privacy-policy edit
+3. ~~Home-screen widget~~: done. Possible follow-ups: lock-screen/hub widget category, a 4×1
+   variant, Wear OS (the iPhone app has a watch app and complications).
+4. ~~Website extras~~: done. **Before shipping:** review and publish the privacy-policy edit
    in the website repo, and do one real sharing test on a phone (then check map.html).
-4. **Play Data Safety form** (when publishing): location shared (approximate, optional,
+5. **Play Data Safety form** (when publishing): location shared (approximate, optional,
    for app functionality/public map), not linked to identity; location sent to Google for
    place names.
-5. ~~Backups~~: done (location excluded).
-6. Optionally move `~/Documents/GitHub/Greg-local-time` out of iCloud too
+6. ~~Backups~~: done (location excluded).
+7. Optionally move `~/Documents/GitHub/Greg-local-time` out of iCloud too
    (`mv ~/Documents/GitHub/Greg-local-time ~/Developer/`).
 
 ## Build & test notes

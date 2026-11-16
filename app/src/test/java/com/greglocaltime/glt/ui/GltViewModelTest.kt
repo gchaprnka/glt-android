@@ -37,8 +37,10 @@ class GltViewModelTest {
     @Before fun setUp() = Dispatchers.setMain(main)
     @After fun tearDown() = Dispatchers.resetMain()
 
+    private var widgetUpdates = 0
     private fun newViewModel() = GltViewModel(
         repository, location, namer, map, clock = { now }, dayCheckIntervalMillis = 30_000,
+        onDisplayedSettingsChanged = { widgetUpdates++ },
     )
     private fun settings(): GltSettings = runBlocking { repository.settings.first() }
     private fun offset(lat: Double, lon: Double, prev: Double?, target: Int = 20 * 60) =
@@ -210,6 +212,26 @@ class GltViewModelTest {
         vm.setUse24HourClock(true)
         assertEquals(true, vm.uiState.value.settings.use24HourClock)
         assertEquals(1234.0, settings().offsetMinutes!!, 0.0)
+    }
+
+    // ---- Widget ----
+
+    @Test
+    fun widgetIsAskedToRedrawOnDisplayedChangesOnly() {
+        saveTodayOffset(1234.0)
+        val vm = newViewModel()
+        assertEquals(0, widgetUpdates)
+
+        vm.setUse24HourClock(true)
+        assertEquals(1, widgetUpdates)
+
+        // Map bookkeeping isn't shown on the widget.
+        runBlocking { repository.setShareOnMap(true); repository.setLastSharedMillis(now) }
+        assertEquals(1, widgetUpdates)
+
+        // A new target changes the eyebrow and, after the recompute, the offset.
+        vm.setTargetSunsetMinutes(19 * 60)
+        assertEquals(true, widgetUpdates >= 2)
     }
 
     // ---- Place names ----

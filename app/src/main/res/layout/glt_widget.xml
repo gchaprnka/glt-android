@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Home-screen widget: GLT over the sky. The sky (gradient, horizon at 62 %, sun) is a bitmap
+    drawn by GltWidget; the clock is a TextClock in a "GMT±hh:mm" zone so the launcher keeps it
+    ticking. Text sizes are set from code for the widget's actual size.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_placeholder_background">
+
+    <ImageView
+        android:id="@+id/widget_sky"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+
+    <!-- Content sits in the sky above the horizon (top 62 %), like the app. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="62"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingHorizontal="12dp"
+            android:paddingTop="8dp">
+
+            <TextView
+                android:id="@+id/widget_eyebrow"
+                style="@style/GltWidgetText.Muted"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:letterSpacing="0.16"
+                android:maxLines="1"
+                android:textSize="11sp"
+                tools:text="GLT · SUNSET 8:00 PM" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:baselineAligned="true"
+                android:orientation="horizontal">
+
+                <TextClock
+                    android:id="@+id/widget_time"
+                    style="@style/GltWidgetText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:format12Hour="h:mm"
+                    android:format24Hour="HH:mm"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="-0.02"
+                    android:maxLines="1"
+                    android:textSize="36sp" />
+
+                <TextClock
+                    android:id="@+id/widget_meridiem"
+                    style="@style/GltWidgetText.Muted"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:format12Hour="a"
+                    android:format24Hour=""
+                    android:maxLines="1"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/widget_place"
+                style="@style/GltWidgetText.Muted"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textSize="11sp"
+                tools:text="Darlinghurst, New South Wales" />
+        </LinearLayout>
+
+        <!-- Below the horizon (Space isn't allowed in RemoteViews). -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="38"
+            tools:ignore="UselessLeaf" />
+    </LinearLayout>
+</FrameLayout>

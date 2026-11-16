@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.greglocaltime.glt.core.DailyOffset
 import com.greglocaltime.glt.core.GltCalculator
+import com.greglocaltime.glt.core.recomputeOffsetIfNeeded
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -114,6 +115,21 @@ class SettingsRepository(
             p[OFFSET_DAY] = offset.utcEpochDay
             p[OFFSET_TARGET] = basis.targetSunsetMinutes
         }
+    }
+
+    /**
+     * Computes and saves today's offset for [basis] if it's missing or stale (once per UTC day,
+     * or right after a location/target change). Shared by the app and the home-screen widget.
+     */
+    suspend fun refreshOffsetIfNeeded(basis: GltSettings, nowEpochMillis: Long) {
+        recomputeOffsetIfNeeded(
+            nowEpochMillis = nowEpochMillis,
+            latitude = basis.latitude,
+            longitude = basis.longitude,
+            targetSunsetMinutes = basis.targetSunsetMinutes.toDouble(),
+            previousOffsetMinutes = basis.offsetMinutes,
+            cachedForUtcEpochDay = basis.offsetUtcEpochDay,
+        )?.let { saveOffset(basis, it) }
     }
 
     private fun Flow<Preferences>.orEmptyOnIo(): Flow<Preferences> =

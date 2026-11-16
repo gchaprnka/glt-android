@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shown until the sky bitmap is drawn (and in the widget picker): the sunset colours. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:radius="@dimen/glt_widget_corner_radius" />
+    <gradient
+        android:angle="270"
+        android:endColor="#FFE8734A"
+        android:startColor="#FF4A3B6B" />
+</shape>

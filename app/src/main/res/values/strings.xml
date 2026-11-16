@@ -34,6 +34,12 @@
     <string name="share_on_map_details">Adds an anonymous point, rounded to about 11 km, at most once an hour, from GPS locations only. Manually entered locations are never sent. Anyone can see the map.</string>
     <string name="view_public_map">View the map</string>
     <string name="privacy_policy">Privacy policy</string>
+    <string name="widget_description">Greg Local Time with the sky, where sunset is always at the same time.</string>
+    <string name="widget_eyebrow">GLT · sunset %1$s</string>
+    <string name="widget_eyebrow_short">Sunset %1$s</string>
+    <string name="widget_preview_eyebrow">SUNSET 8:00 PM</string>
+    <string name="widget_preview_time">8:00</string>
+    <string name="widget_preview_meridiem">PM</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
 </resources>

@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.greglocaltime.glt.core.GltCalculator
-import com.greglocaltime.glt.core.recomputeOffsetIfNeeded
 import com.greglocaltime.glt.data.GltSettings
 import com.greglocaltime.glt.data.LocationSource
 import com.greglocaltime.glt.data.SettingsRepository
@@ -17,6 +16,9 @@ import com.greglocaltime.glt.location.PlaceNamer
 import com.greglocaltime.glt.map.FirestoreMapPointUploader
 import com.greglocaltime.glt.map.MapPointUploader
 import com.greglocaltime.glt.map.PublicMap
+import com.greglocaltime.glt.widget.GltWidget
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -49,6 +51,8 @@ class GltViewModel(
     private val mapUploader: MapPointUploader = MapPointUploader { _, _, _ -> false },
     private val clock: () -> Long = System::currentTimeMillis,
     private val dayCheckIntervalMillis: Long = 30_000,
+    /** Called when anything the home-screen widget shows changes (location, target, offset, format, name). */
+    private val onDisplayedSettingsChanged: () -> Unit = {},
 ) : ViewModel() {
 
     private val locationStatus = MutableStateFlow(LocationStatus.IDLE)
@@ -63,15 +67,16 @@ class GltViewModel(
         // Recompute once per UTC day, and immediately after a location/target change.
         viewModelScope.launch {
             combine(repository.settings, utcDays()) { settings, _ -> settings }.collect { s ->
-                recomputeOffsetIfNeeded(
-                    nowEpochMillis = clock(),
-                    latitude = s.latitude,
-                    longitude = s.longitude,
-                    targetSunsetMinutes = s.targetSunsetMinutes.toDouble(),
-                    previousOffsetMinutes = s.offsetMinutes,
-                    cachedForUtcEpochDay = s.offsetUtcEpochDay,
-                )?.let { repository.saveOffset(s, it) }
+                repository.refreshOffsetIfNeeded(s, clock())
             }
+        }
+        // Keep home-screen widgets in step with the app (skip the first value: nothing changed yet).
+        viewModelScope.launch {
+            repository.settings
+                .map { it.copy(lastSharedMillis = null, shareOnMap = false) }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { onDisplayedSettingsChanged() }
         }
         // Look up a place name for each new GPS/manual location (once per location per session).
         viewModelScope.launch {
@@ -177,6 +182,7 @@ class GltViewModel(
                     locationProvider = DeviceLocationProvider(app),
                     placeNamer = GeocoderPlaceNamer(app),
                     mapUploader = FirestoreMapPointUploader(),
+                    onDisplayedSettingsChanged = { GltWidget.requestUpdate(app) },
                 )
             }
         }

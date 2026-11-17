@@ -36,4 +36,34 @@ class PublicMapTest {
         assertNull(formatPlaceName(null, "Maryland"))
         assertNull(formatPlaceName("  ", "Maryland"))
     }
+
+    @Test
+    fun parsesFirestoreVisitsPage() {
+        val page = parseVisitsPage(
+            """
+            {"documents": [
+              {"name": "a", "fields": {"lat": {"doubleValue": 39.3}, "lon": {"doubleValue": -76.6},
+                "city": {"stringValue": "Baltimore, Maryland"}}},
+              {"name": "b", "fields": {"lat": {"integerValue": "51"}, "lon": {"doubleValue": 0}}},
+              {"name": "c", "fields": {"lat": {"doubleValue": 12.0}}},
+              {"name": "d", "fields": {"lat": {"doubleValue": "NaN"}, "lon": {"doubleValue": 1}}},
+              {"name": "e", "fields": {"lat": {"doubleValue": 95}, "lon": {"doubleValue": 1}}},
+              {"name": "f"}
+            ],
+            "nextPageToken": "abc"}
+            """.trimIndent(),
+        )
+        assertEquals(
+            listOf(MapPoint(39.3, -76.6, "Baltimore, Maryland"), MapPoint(51.0, 0.0, "")),
+            page.points,
+        )
+        assertEquals("abc", page.nextPageToken)
+    }
+
+    @Test
+    fun parsesEmptyLastPage() {
+        val page = parseVisitsPage("{}")
+        assertTrue(page.points.isEmpty())
+        assertNull(page.nextPageToken)
+    }
 }

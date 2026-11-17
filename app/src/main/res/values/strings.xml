@@ -34,6 +34,19 @@
     <string name="share_on_map_details">Adds an anonymous point, rounded to about 11 km, at most once an hour, from GPS locations only. Manually entered locations are never sent. Anyone can see the map.</string>
     <string name="view_public_map">View the map</string>
     <string name="privacy_policy">Privacy policy</string>
+    <string name="map_title">Where GLT is being used</string>
+    <plurals name="map_point_count">
+        <item quantity="one">%d visit logged</item>
+        <item quantity="other">%d visits logged</item>
+    </plurals>
+    <string name="map_loading">Loading…</string>
+    <string name="map_mode_pins">Pins</string>
+    <string name="map_mode_heatmap">Heatmap</string>
+    <string name="map_empty">No one is on the map yet. Turn on “Add me to the public map” in settings to be the first.</string>
+    <string name="map_error">Couldn’t load the map. Check your connection.</string>
+    <string name="map_attribution">© OpenStreetMap contributors</string>
+    <string name="retry">Try again</string>
+    <string name="back">Back</string>
     <string name="widget_description">Greg Local Time with the sky, where sunset is always at the same time.</string>
     <string name="widget_eyebrow">GLT · sunset %1$s</string>
     <string name="widget_eyebrow_short">Sunset %1$s</string>

@@ -21,8 +21,8 @@ android {
         applicationId = "com.greglocaltime.glt"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -73,7 +73,11 @@ dependencies {
     // Wearable Data Layer: sends the sunset target and clock format to the watch app.
     implementation(libs.play.services.wearable)
     implementation(libs.kotlinx.coroutines.play.services)
+    // Built-in public map: OpenStreetMap tiles, as on the website (no API key or account).
+    implementation(libs.osmdroid.android)
     testImplementation(libs.junit)
+    // Real org.json for unit tests (Android's copy is a stub on the JVM).
+    testImplementation(libs.org.json)
     testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

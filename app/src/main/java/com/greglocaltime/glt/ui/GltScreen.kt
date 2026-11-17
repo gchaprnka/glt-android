@@ -44,11 +44,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
-import com.greglocaltime.glt.map.PublicMap
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -114,6 +112,12 @@ fun GltScreen(
     }
 
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showMap by rememberSaveable { mutableStateOf(false) }
+
+    if (showMap) {
+        PublicMapScreen(onBack = { showMap = false })
+        return
+    }
 
     GltContent(
         state = state,
@@ -121,6 +125,7 @@ fun GltScreen(
         zone = ZoneId.systemDefault(),
         use24Hour = use24Hour,
         onOpenSettings = { showSettings = true },
+        onOpenMap = { showMap = true },
         modifier = modifier,
     )
 
@@ -142,6 +147,10 @@ fun GltScreen(
             onTargetSunsetMinutes = viewModel::setTargetSunsetMinutes,
             onUse24HourClock = viewModel::setUse24HourClock,
             onShareOnMap = viewModel::setShareOnMap,
+            onViewMap = {
+                showSettings = false
+                showMap = true
+            },
         )
     }
 }
@@ -169,6 +178,7 @@ private fun GltContent(
     zone: ZoneId,
     use24Hour: Boolean,
     onOpenSettings: () -> Unit,
+    onOpenMap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val settings = state.settings
@@ -228,7 +238,7 @@ private fun GltContent(
                 )
                 LocationLine(settings)
                 // Like the web app, the map link appears once a GPS location is in use.
-                if (settings.locationSource == LocationSource.GPS) MapLink()
+                if (settings.locationSource == LocationSource.GPS) MapLink(onOpenMap)
 
                 FlowRow(
                     modifier = Modifier.padding(top = 26.dp),
@@ -325,10 +335,9 @@ private fun LocationLine(settings: GltSettings) {
     )
 }
 
-/** CSS `#mapLink`: small glow-coloured link to the public map on the website. */
+/** CSS `#mapLink`: small glow-coloured link to the public map (built in, not the website). */
 @Composable
-private fun MapLink() {
-    val uriHandler = LocalUriHandler.current
+private fun MapLink(onClick: () -> Unit) {
     Text(
         text = stringResource(R.string.map_link),
         style = SkyText.copy(
@@ -339,7 +348,7 @@ private fun MapLink() {
         ),
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .clickable(role = Role.Button) { uriHandler.openUri(PublicMap.MAP_URL) },
+            .clickable(role = Role.Button, onClick = onClick),
     )
 }
 
@@ -386,6 +395,7 @@ private fun PreviewAt(nowMillis: Long, offsetMinutes: Double, use24Hour: Boolean
             zone = ZoneId.of("America/New_York"),
             use24Hour = use24Hour,
             onOpenSettings = {},
+            onOpenMap = {},
         )
     }
 }

@@ -60,6 +60,7 @@ internal fun SettingsSheet(
     onTargetSunsetMinutes: (Int) -> Unit,
     onUse24HourClock: (Boolean) -> Unit,
     onShareOnMap: (Boolean) -> Unit,
+    onViewMap: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -102,7 +103,7 @@ internal fun SettingsSheet(
                 }
             }
 
-            PublicMapSection(settings.shareOnMap, onShareOnMap)
+            PublicMapSection(settings.shareOnMap, onShareOnMap, onViewMap)
         }
     }
 }
@@ -206,7 +207,7 @@ private fun SunsetTargetRow(
 
 /** Opt-in map sharing (off by default), plus links to the map and the privacy policy. */
 @Composable
-private fun PublicMapSection(shareOnMap: Boolean, onShareOnMap: (Boolean) -> Unit) {
+private fun PublicMapSection(shareOnMap: Boolean, onShareOnMap: (Boolean) -> Unit, onViewMap: () -> Unit) {
     val uriHandler = LocalUriHandler.current
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         HorizontalDivider(Modifier.padding(bottom = 12.dp))
@@ -231,7 +232,7 @@ private fun PublicMapSection(shareOnMap: Boolean, onShareOnMap: (Boolean) -> Uni
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { uriHandler.openUri(PublicMap.MAP_URL) }) {
+            TextButton(onClick = onViewMap) {
                 Text(stringResource(R.string.view_public_map))
             }
             TextButton(onClick = { uriHandler.openUri(PublicMap.PRIVACY_URL) }) {

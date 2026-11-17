@@ -25,10 +25,10 @@ android {
         applicationId = "com.greglocaltime.glt"
         minSdk = 30 // Wear OS 3+
         targetSdk = 37
-        // Must be unique across the phone and watch APKs (same applicationId on Play). Scheme from
-        // the Wear packaging guide: [targetSdk 2][version 3][release 2][watch build 2], so 1.0 is
-        // 37 100 00 01. The phone app counts up from 1 and can never reach this range.
-        versionCode = 371_000_001
+        // Phone and watch share one applicationId on Play, so every upload needs a versionCode
+        // no other upload has used. Scheme: the watch takes even numbers and the phone odd ones,
+        // each going up to its next unused number per release. Never reuse or lower one.
+        versionCode = 2
         versionName = "1.0"
     }
 

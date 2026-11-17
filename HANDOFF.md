@@ -301,8 +301,11 @@ FormattingTest, example test: 38 total.
   (`API_UNAVAILABLE`, debug log); settings sheet not exercised (emulator System UI hung).
 - Local release test: zipalign + `apksigner` with `~/.android/debug.keystore` (needs
   `JAVA_HOME` = Studio's JBR). No release signing config exists yet (needed for Play).
-- Watch `versionCode = 371_000_001` (Wear packaging guide scheme: targetSdk 37, version 100,
-  release 00, build 01); phone counts up from 1. Must stay unique across both on Play.
+- versionCodes (changed 2026-11-16): phone and watch share one package on Play, so codes must be
+  unique across both. The phone uses odd codes (1 shipped, 3 = 1.1 with the built-in map) and
+  the watch even ones (2). Each release takes the next unused number of its parity; never reuse
+  or lower one. (The watch was 371_000_001 before, from the Wear packaging guide's
+  targetSdk-prefixed scheme.)
 
 ## Build & test notes
 

@@ -21,7 +21,9 @@ android {
         applicationId = "com.greglocaltime.glt"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
+        // Odd numbers only: the watch app (same applicationId on Play) takes the even ones.
+        // See wear/build.gradle.kts. Never reuse or lower one.
+        versionCode = 3
         versionName = "1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

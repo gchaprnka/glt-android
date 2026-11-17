@@ -52,6 +52,11 @@ class SettingsRepository(
         source: LocationSource,
         /** When a GPS fix was taken; recorded even if the coordinates didn't change (still fresh). */
         fixMillis: Long? = null,
+        /**
+         * A name already known for these coordinates (a place picked by name), saved in the same edit
+         * so no reverse lookup runs for them in between.
+         */
+        placeName: String? = null,
     ) {
         require(GltSettings.isValidLatitude(latitude) && GltSettings.isValidLongitude(longitude)) {
             "Invalid location: $latitude, $longitude"
@@ -59,6 +64,11 @@ class SettingsRepository(
         location.edit { p ->
             p[SOURCE] = source.name
             if (fixMillis != null) p[FIX_MILLIS] = fixMillis else p.remove(FIX_MILLIS)
+            if (placeName != null) {
+                p[PLACE_NAME] = placeName
+                p[PLACE_LATITUDE] = latitude
+                p[PLACE_LONGITUDE] = longitude
+            }
             val oldLatitude = p[LATITUDE] ?: GltSettings.DEFAULT_LATITUDE
             val oldLongitude = p[LONGITUDE] ?: GltSettings.DEFAULT_LONGITUDE
             if (latitude == oldLatitude && longitude == oldLongitude) return@edit

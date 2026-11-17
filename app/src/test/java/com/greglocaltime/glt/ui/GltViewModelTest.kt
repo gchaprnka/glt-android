@@ -7,6 +7,7 @@ import com.greglocaltime.glt.data.GltSettings
 import com.greglocaltime.glt.data.LocationSource
 import com.greglocaltime.glt.data.SettingsRepository
 import com.greglocaltime.glt.location.Coordinates
+import com.greglocaltime.glt.location.PlaceResult
 import com.greglocaltime.glt.testing.FakeLocationProvider
 import com.greglocaltime.glt.testing.FakeMapUploader
 import com.greglocaltime.glt.testing.FakePlaceNamer
@@ -34,6 +35,8 @@ class GltViewModelTest {
     private val location = FakeLocationProvider()
     private val namer = FakePlaceNamer()
     private val map = FakeMapUploader()
+    private var searchResults: List<PlaceResult>? = emptyList()
+    private val searches = mutableListOf<String>()
 
     @Before fun setUp() = Dispatchers.setMain(main)
     @After fun tearDown() = Dispatchers.resetMain()
@@ -44,6 +47,7 @@ class GltViewModelTest {
         repository, location, namer, map, clock = { now }, dayCheckIntervalMillis = 30_000,
         onDisplayedSettingsChanged = { widgetUpdates++ },
         watchPublisher = { watchSent += it },
+        placeSearcher = { query -> searches += query; searchResults },
     )
     private fun settings(): GltSettings = runBlocking { repository.settings.first() }
     private fun offset(lat: Double, lon: Double, prev: Double?, target: Int = 20 * 60) =
@@ -297,6 +301,68 @@ class GltViewModelTest {
         // A failed lookup isn't retried in the same session.
         vm.setTargetSunsetMinutes(19 * 60)
         assertEquals(2, namer.requests.size)
+    }
+
+    // ---- Picking a place by name ----
+
+    private val sydney = PlaceResult("Sydney, New South Wales", "Australia", -33.87, 151.21)
+
+    @Test
+    fun searchShowsMatchesForTrimmedQuery() {
+        searchResults = listOf(sydney)
+        val vm = newViewModel()
+        vm.searchPlaces("  sydney ")
+        assertEquals(listOf("sydney"), searches)
+        assertEquals(PlaceSearchState.Results("sydney", listOf(sydney)), vm.uiState.value.placeSearch)
+
+        vm.searchPlaces("   ")
+        assertEquals(1, searches.size)
+    }
+
+    @Test
+    fun searchThatCannotRunReportsFailure() {
+        searchResults = null
+        val vm = newViewModel()
+        vm.searchPlaces("sydney")
+        assertEquals(PlaceSearchState.Failed, vm.uiState.value.placeSearch)
+    }
+
+    @Test
+    fun choosingAPlaceRecomputesGltForThatPlace() {
+        val baltimore = offset(GltSettings.DEFAULT_LATITUDE, GltSettings.DEFAULT_LONGITUDE, null)
+        saveTodayOffset(baltimore)
+        val boulder = PlaceResult("Boulder, Colorado", "United States", 40.01, -105.27)
+        val vm = newViewModel()
+        vm.choosePlace(boulder)
+
+        val s = settings()
+        assertEquals(offset(40.01, -105.27, null), s.offsetMinutes!!, 0.01)
+        org.junit.Assert.assertTrue(
+            "Boulder ${s.offsetMinutes} vs Baltimore $baltimore",
+            kotlin.math.abs(s.offsetMinutes - baltimore) > 60,
+        )
+    }
+
+    @Test
+    fun choosingAPlaceSetsManualLocationWithItsNameAndNoLookup() {
+        saveTodayOffset(1234.0)
+        searchResults = listOf(sydney)
+        val vm = newViewModel()
+        vm.searchPlaces("sydney")
+        vm.choosePlace(sydney)
+
+        val s = settings()
+        assertEquals(LocationSource.MANUAL, s.locationSource)
+        assertEquals(-33.87, s.latitude, 0.0)
+        assertEquals(151.21, s.longitude, 0.0)
+        assertEquals("Sydney, New South Wales", s.displayPlaceName)
+        assertEquals(0, namer.requests.size)
+        assertEquals(GltCalculator.epochDayOf(now), s.offsetUtcEpochDay)
+        assertEquals(PlaceSearchState.Idle, vm.uiState.value.placeSearch)
+        // Like typed coordinates, a chosen place is never shared on the public map.
+        runBlocking { repository.setShareOnMap(true) }
+        vm.setShareOnMap(true)
+        assertEquals(0, map.uploads.size)
     }
 
     @Test

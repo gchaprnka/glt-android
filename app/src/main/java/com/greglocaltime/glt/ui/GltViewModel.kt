@@ -12,6 +12,9 @@ import com.greglocaltime.glt.data.LocationSource
 import com.greglocaltime.glt.data.SettingsRepository
 import com.greglocaltime.glt.location.DeviceLocationProvider
 import com.greglocaltime.glt.location.GeocoderPlaceNamer
+import com.greglocaltime.glt.location.GeocoderPlaceSearch
+import com.greglocaltime.glt.location.PlaceResult
+import com.greglocaltime.glt.location.PlaceSearch
 import com.greglocaltime.glt.location.LocationProvider
 import com.greglocaltime.glt.location.PlaceNamer
 import com.greglocaltime.glt.map.FirestoreMapPointUploader
@@ -37,9 +40,19 @@ import kotlinx.coroutines.launch
 
 enum class LocationStatus { IDLE, LOCATING, UPDATED, UNAVAILABLE, PERMISSION_DENIED }
 
+/** Picking a location by name, in the settings sheet. */
+sealed interface PlaceSearchState {
+    data object Idle : PlaceSearchState
+    data object Searching : PlaceSearchState
+    data class Results(val query: String, val places: List<PlaceResult>) : PlaceSearchState
+    /** Offline, or no geocoder on this device. */
+    data object Failed : PlaceSearchState
+}
+
 data class GltUiState(
     val settings: GltSettings = GltSettings(),
     val locationStatus: LocationStatus = LocationStatus.IDLE,
+    val placeSearch: PlaceSearchState = PlaceSearchState.Idle,
     /** False until the saved settings have been read; [settings] are only defaults before that. */
     val loaded: Boolean = false,
 ) {
@@ -58,15 +71,20 @@ class GltViewModel(
     private val onDisplayedSettingsChanged: () -> Unit = {},
     /** Sends the sunset target, clock format and (once it's not the default) location to the watch app. */
     private val watchPublisher: WatchSettingsPublisher = WatchSettingsPublisher {},
+    /** Finds places by name, for picking a location without typing coordinates. */
+    private val placeSearcher: PlaceSearch = PlaceSearch { null },
 ) : ViewModel() {
 
     private val locationStatus = MutableStateFlow(LocationStatus.IDLE)
+    private val placeSearch = MutableStateFlow<PlaceSearchState>(PlaceSearchState.Idle)
     private var locationJob: Job? = null
     private var shareJob: Job? = null
+    private var searchJob: Job? = null
 
     val uiState: StateFlow<GltUiState> =
-        combine(repository.settings, locationStatus) { s, status -> GltUiState(s, status, loaded = true) }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, GltUiState())
+        combine(repository.settings, locationStatus, placeSearch) { s, status, search ->
+            GltUiState(s, status, search, loaded = true)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, GltUiState())
 
     init {
         // Recompute once per UTC day, and immediately after a location/target change.
@@ -177,6 +195,37 @@ class GltViewModel(
         viewModelScope.launch { repository.setLocation(latitude, longitude, LocationSource.MANUAL) }
     }
 
+    /** Looks up places matching [query]; a newer search replaces one still running. */
+    fun searchPlaces(query: String) {
+        val q = query.trim()
+        if (q.isEmpty()) return
+        searchJob?.cancel()
+        placeSearch.value = PlaceSearchState.Searching
+        searchJob = viewModelScope.launch {
+            val places = placeSearcher.search(q)
+            placeSearch.value = if (places == null) PlaceSearchState.Failed else PlaceSearchState.Results(q, places)
+        }
+    }
+
+    /**
+     * A place picked from the search results: a manual location (like typed coordinates: never
+     * shared on the map, kept over automatic GPS), named as it was listed.
+     */
+    fun choosePlace(place: PlaceResult) {
+        require(GltSettings.isValidLatitude(place.latitude) && GltSettings.isValidLongitude(place.longitude))
+        clearPlaceSearch()
+        locationJob?.cancel()
+        locationStatus.value = LocationStatus.IDLE
+        viewModelScope.launch {
+            repository.setLocation(place.latitude, place.longitude, LocationSource.MANUAL, placeName = place.name)
+        }
+    }
+
+    fun clearPlaceSearch() {
+        searchJob?.cancel()
+        placeSearch.value = PlaceSearchState.Idle
+    }
+
     fun setTargetSunsetMinutes(minutes: Int) {
         require(minutes in 0 until GltSettings.MINUTES_PER_DAY)
         viewModelScope.launch { repository.setTargetSunsetMinutes(minutes) }
@@ -206,6 +255,7 @@ class GltViewModel(
                     repository = SettingsRepository.create(app),
                     locationProvider = DeviceLocationProvider(app),
                     placeNamer = GeocoderPlaceNamer(app),
+                    placeSearcher = GeocoderPlaceSearch(app),
                     mapUploader = FirestoreMapPointUploader(),
                     onDisplayedSettingsChanged = { GltWidget.requestUpdate(app) },
                     watchPublisher = DataLayerWatchSettingsPublisher(app),

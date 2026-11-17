@@ -1,6 +1,13 @@
 package com.greglocaltime.glt.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.res.painterResource
+import com.greglocaltime.glt.core.formatCoordinates
+import com.greglocaltime.glt.location.PlaceResult
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,7 +61,10 @@ internal fun SettingsSheet(
     settings: GltSettings,
     use24Hour: Boolean,
     locationStatus: LocationStatus,
+    placeSearch: PlaceSearchState,
     onDismiss: () -> Unit,
+    onSearchPlaces: (query: String) -> Unit,
+    onChoosePlace: (PlaceResult) -> Unit,
     onManualLocation: (latitude: Double, longitude: Double) -> Unit,
     onUseMyLocation: () -> Unit,
     onTargetSunsetMinutes: (Int) -> Unit,
@@ -74,6 +84,9 @@ internal fun SettingsSheet(
         ) {
             Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleLarge)
 
+            PlaceSearchField(placeSearch, onSearchPlaces, onChoosePlace)
+
+            Text(stringResource(R.string.coordinates_heading), style = MaterialTheme.typography.labelLarge)
             CoordinatesEditor(settings, onManualLocation)
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -106,6 +119,87 @@ internal fun SettingsSheet(
             PublicMapSection(settings.shareOnMap, onShareOnMap, onViewMap)
         }
     }
+}
+
+/** Pick a location by name: search, then tap one of the matches. */
+@Composable
+private fun PlaceSearchField(
+    state: PlaceSearchState,
+    onSearch: (String) -> Unit,
+    onChoose: (PlaceResult) -> Unit,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val focusManager = LocalFocusManager.current
+    val search = {
+        if (query.isNotBlank()) {
+            onSearch(query)
+            focusManager.clearFocus()
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text(stringResource(R.string.place_search_label)) },
+            placeholder = { Text(stringResource(R.string.place_search_placeholder)) },
+            trailingIcon = {
+                IconButton(onClick = search, enabled = query.isNotBlank() && state != PlaceSearchState.Searching) {
+                    Icon(
+                        painterResource(R.drawable.ic_search),
+                        contentDescription = stringResource(R.string.place_search_button),
+                    )
+                }
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { search() }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        when (state) {
+            PlaceSearchState.Idle -> Unit
+            PlaceSearchState.Searching -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            PlaceSearchState.Failed -> SearchMessage(stringResource(R.string.place_search_failed))
+            is PlaceSearchState.Results ->
+                if (state.places.isEmpty()) {
+                    SearchMessage(stringResource(R.string.place_search_none, state.query))
+                } else {
+                    Column {
+                        SearchMessage(stringResource(R.string.place_search_pick))
+                        state.places.forEach { place ->
+                            PlaceRow(place) {
+                                query = ""
+                                onChoose(place)
+                            }
+                        }
+                    }
+                }
+        }
+    }
+}
+
+@Composable
+private fun PlaceRow(place: PlaceResult, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+    ) {
+        Text(place.name, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            text = listOfNotNull(place.country, formatCoordinates(place.latitude, place.longitude))
+                .joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SearchMessage(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

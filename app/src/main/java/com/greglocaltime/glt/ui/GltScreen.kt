@@ -134,7 +134,13 @@ fun GltScreen(
             settings = state.settings,
             use24Hour = use24Hour,
             locationStatus = state.locationStatus,
-            onDismiss = { showSettings = false },
+            placeSearch = state.placeSearch,
+            onDismiss = {
+                showSettings = false
+                viewModel.clearPlaceSearch()
+            },
+            onSearchPlaces = viewModel::searchPlaces,
+            onChoosePlace = viewModel::choosePlace,
             onManualLocation = viewModel::setManualLocation,
             onUseMyLocation = {
                 if (viewModel.hasLocationPermission()) {
@@ -149,6 +155,7 @@ fun GltScreen(
             onShareOnMap = viewModel::setShareOnMap,
             onViewMap = {
                 showSettings = false
+                viewModel.clearPlaceSearch()
                 showMap = true
             },
         )

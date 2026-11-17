@@ -18,6 +18,13 @@
     <string name="location_status_denied">Location permission denied — using the saved location.</string>
     <string name="settings_open">Settings</string>
     <string name="settings_title">Location &amp; settings</string>
+    <string name="place_search_label">Search for a place</string>
+    <string name="place_search_placeholder">City, town or address</string>
+    <string name="place_search_button">Search</string>
+    <string name="place_search_pick">Tap a place to use it.</string>
+    <string name="place_search_none">No places found for “%1$s”.</string>
+    <string name="place_search_failed">Couldn’t search right now. Check your connection, or enter coordinates below.</string>
+    <string name="coordinates_heading">Or enter coordinates</string>
     <string name="latitude">Latitude</string>
     <string name="longitude">Longitude (west negative)</string>
     <string name="latitude_error">Enter a number from -90 to 90</string>

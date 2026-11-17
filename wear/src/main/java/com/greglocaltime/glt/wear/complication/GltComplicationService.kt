@@ -17,6 +17,7 @@ import androidx.wear.watchface.complications.data.TimeFormatComplicationText
 import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
 import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
+import com.greglocaltime.glt.core.SEPARATOR
 import com.greglocaltime.glt.core.formatMinutesOfDay
 import com.greglocaltime.glt.core.gltTimeZoneId
 import com.greglocaltime.glt.wear.R
@@ -63,7 +64,7 @@ class GltComplicationService : SuspendingComplicationDataSourceService() {
                 LongTextComplicationData.Builder(gltTime(if (use24Hour) "HH:mm" else "h:mm a", zone), description)
                     .setTitle(
                         PlainComplicationText.Builder(
-                            getString(R.string.complication_long_title, formatMinutesOfDay(targetMinutes, use24Hour)),
+                            getString(R.string.complication_long_title, SEPARATOR, formatMinutesOfDay(targetMinutes, use24Hour)),
                         ).build(),
                     )
                     .setMonochromaticImage(icon)

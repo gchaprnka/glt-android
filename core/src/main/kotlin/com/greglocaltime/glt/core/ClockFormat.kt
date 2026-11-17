@@ -36,6 +36,13 @@ fun formatMinutesOfDay(minutes: Int, use24Hour: Boolean): String {
     }
 }
 
+/**
+ * The middle dot between parts of a label ("Greg Local Time · right now"). It's passed into string
+ * resources as an argument rather than written in them: Google Play's generated English strings
+ * turned a literal "·" into the text "&#183;".
+ */
+const val SEPARATOR = "·"
+
 /** "33.87°S, 151.21°E", like the web app's location line. */
 fun formatCoordinates(lat: Double, lon: Double): String =
     String.format(

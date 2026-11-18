@@ -2,13 +2,17 @@
     <string name="app_name">Greg Local Time</string>
     <string name="complication_label">Greg Local Time</string>
     <string name="complication_title">GLT</string>
-    <!-- %1$s is a middle dot added in code (Play turned a literal one into "&#183;"); %2$s is the sunset time. -->
-    <string name="complication_long_title">GLT %1$s sunset %2$s</string>
+    <!-- Labels with a middle dot are joined in code with dotted(): Play's generated translations
+         turned the dot into "&#183;" and kept serving that cached text. Keep the dot out of strings. -->
+    <string name="brand_short" translatable="false">GLT</string>
+    <!-- Follows "GLT · "; %1$s is the sunset time. -->
+    <string name="complication_sunset_at">sunset %1$s</string>
     <string name="eyebrow">Sunset %1$s</string>
     <string name="offset_value">%1$+.2fh</string>
     <string name="time_placeholder">--:--</string>
     <string name="widget_label">Greg Local Time</string>
     <string name="widget_description">The time where sunset is always at the same hour</string>
-    <!-- %1$s is a middle dot added in code. -->
-    <string name="location_denied">Location off %1$s using default</string>
+    <!-- Joined as "Location off · using default". -->
+    <string name="location_off">Location off</string>
+    <string name="using_default">using default</string>
 </resources>

@@ -25,7 +25,7 @@ import com.greglocaltime.glt.MainActivity
 import com.greglocaltime.glt.R
 import com.greglocaltime.glt.data.GltSettings
 import com.greglocaltime.glt.data.SettingsRepository
-import com.greglocaltime.glt.core.SEPARATOR
+import com.greglocaltime.glt.core.dotted
 import com.greglocaltime.glt.core.SkyState
 import com.greglocaltime.glt.core.formatCoordinates
 import com.greglocaltime.glt.core.formatMinutesOfDay
@@ -158,7 +158,7 @@ object GltWidget {
         val target = formatMinutesOfDay(s.targetSunsetMinutes, use24Hour)
         val eyebrow =
             if (widgetUsesShortEyebrow(shape, widthDp)) context.getString(R.string.widget_eyebrow_short, target)
-            else context.getString(R.string.widget_eyebrow, SEPARATOR, target)
+            else dotted(context.getString(R.string.brand_short), context.getString(R.string.widget_sunset_at, target))
         views.setTextViewText(R.id.widget_eyebrow, eyebrow.uppercase())
         val hostCategory = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY) ?: 0
         if (widgetShowsPlace(hostCategory)) {

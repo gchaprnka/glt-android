@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Place names, the public map (viewing it, and the opt-in sharing), map tiles. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- osmdroid checks for a connection before fetching map tiles. -->
+    <!-- MapLibre checks for a connection before fetching map tiles. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application

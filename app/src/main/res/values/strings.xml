@@ -9,8 +9,12 @@
     <string name="location_source_gps">GPS</string>
     <string name="location_source_manual">manual</string>
     <string name="location_tag">(%1$s)</string>
-    <!-- %1$s is a middle dot added in code (Play turned a literal one into "&#183;"). -->
-    <string name="glt_label">Greg Local Time %1$s right now</string>
+    <!-- Labels with a middle dot ("Greg Local Time · right now") are joined in code with dotted():
+         Play's generated translations turned the dot into "&#183;" and kept serving that cached text.
+         Keep the dot out of these strings, and give a string a new name if Play ever mangles it again. -->
+    <string name="brand_name" translatable="false">Greg Local Time</string>
+    <string name="brand_short" translatable="false">GLT</string>
+    <string name="label_right_now">right now</string>
     <string name="utc_label">GMT / UTC</string>
     <string name="use_my_location">Use my location</string>
     <string name="location_status_locating">Locating…</string>
@@ -52,12 +56,12 @@
     <string name="map_mode_heatmap">Heatmap</string>
     <string name="map_empty">No one is on the map yet. Turn on “Add me to the public map” in settings to be the first.</string>
     <string name="map_error">Couldn’t load the map. Check your connection.</string>
-    <string name="map_attribution">© OpenStreetMap contributors</string>
+    <string name="map_attribution">© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors</string>
     <string name="retry">Try again</string>
     <string name="back">Back</string>
     <string name="widget_description">Greg Local Time with the sky, where sunset is always at the same time.</string>
-    <!-- %1$s is a middle dot added in code; %2$s is the sunset time. -->
-    <string name="widget_eyebrow">GLT %1$s sunset %2$s</string>
+    <!-- Follows "GLT · "; %1$s is the sunset time. -->
+    <string name="widget_sunset_at">sunset %1$s</string>
     <string name="widget_eyebrow_short">Sunset %1$s</string>
     <string name="widget_utc_label">UTC</string>
     <string name="widget_loading">GLT</string>

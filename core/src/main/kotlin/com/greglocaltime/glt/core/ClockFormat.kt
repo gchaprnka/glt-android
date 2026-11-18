@@ -37,11 +37,15 @@ fun formatMinutesOfDay(minutes: Int, use24Hour: Boolean): String {
 }
 
 /**
- * The middle dot between parts of a label ("Greg Local Time · right now"). It's passed into string
- * resources as an argument rather than written in them: Google Play's generated English strings
- * turned a literal "·" into the text "&#183;".
+ * The middle dot between parts of a label ("Greg Local Time · right now"). It never appears in string
+ * resources, not even as a placeholder: Google Play's generated translations turned a literal "·" into
+ * the text "&#183;", and kept serving that cached text after the resource changed. Labels are built
+ * from dot-free pieces with [dotted] instead.
  */
 const val SEPARATOR = "·"
+
+/** Joins label pieces with a spaced middle dot: dotted("GLT", "sunset 8:00 PM") = "GLT · sunset 8:00 PM". */
+fun dotted(vararg parts: String): String = parts.joinToString(" $SEPARATOR ")
 
 /** "33.87°S, 151.21°E", like the web app's location line. */
 fun formatCoordinates(lat: Double, lon: Double): String =

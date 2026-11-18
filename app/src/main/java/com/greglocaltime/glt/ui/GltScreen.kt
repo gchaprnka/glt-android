@@ -62,7 +62,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.greglocaltime.glt.R
 import com.greglocaltime.glt.core.ClockText
-import com.greglocaltime.glt.core.SEPARATOR
+import com.greglocaltime.glt.core.dotted
 import com.greglocaltime.glt.core.formatCoordinates
 import com.greglocaltime.glt.core.formatGltTime
 import com.greglocaltime.glt.core.formatMinutesOfDay
@@ -241,7 +241,7 @@ private fun GltContent(
                     modifier = Modifier.padding(vertical = 3.dp),
                 )
                 Text(
-                    stringResource(R.string.glt_label, SEPARATOR),
+                    dotted(stringResource(R.string.brand_name), stringResource(R.string.label_right_now)),
                     style = SkyText.copy(fontSize = 15.sp, color = Muted),
                 )
                 LocationLine(settings)

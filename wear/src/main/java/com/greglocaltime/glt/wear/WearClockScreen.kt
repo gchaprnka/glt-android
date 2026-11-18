@@ -39,7 +39,7 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.tooling.preview.devices.WearDevices
 import androidx.compose.ui.tooling.preview.Preview
 import com.greglocaltime.glt.core.ClockText
-import com.greglocaltime.glt.core.SEPARATOR
+import com.greglocaltime.glt.core.dotted
 import com.greglocaltime.glt.core.SkyState
 import com.greglocaltime.glt.core.formatCoordinates
 import com.greglocaltime.glt.core.formatGltTime
@@ -116,7 +116,7 @@ fun WearClockContent(ui: WearUiState, nowMillis: Long, use24Hour: Boolean, ambie
             GltTime(clock, showSeconds = !ambient, shadow = shadow)
             Text(
                 text = if (ui.permissionDenied && !s.fromDevice && !s.fromPhone) {
-                    stringResource(R.string.location_denied, SEPARATOR)
+                    dotted(stringResource(R.string.location_off), stringResource(R.string.using_default))
                 } else {
                     formatCoordinates(s.latitude, s.longitude)
                 },

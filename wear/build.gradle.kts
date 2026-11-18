@@ -28,8 +28,8 @@ android {
         // Phone and watch share one applicationId on Play, so every upload needs a versionCode
         // no other upload has used. Scheme: the watch takes even numbers and the phone odd ones,
         // each going up to its next unused number per release. Never reuse or lower one.
-        versionCode = 4
-        versionName = "1.0.1"
+        versionCode = 6
+        versionName = "1.0.2"
     }
 
     signingConfigs {

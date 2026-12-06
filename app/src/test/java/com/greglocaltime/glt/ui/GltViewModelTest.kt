@@ -43,11 +43,13 @@ class GltViewModelTest {
 
     private var widgetUpdates = 0
     private val watchSent = mutableListOf<SyncedSettings>()
+    private val alarmsSet = mutableListOf<GltSettings>()
     private fun newViewModel() = GltViewModel(
         repository, location, namer, map, clock = { now }, dayCheckIntervalMillis = 30_000,
         onDisplayedSettingsChanged = { widgetUpdates++ },
         watchPublisher = { watchSent += it },
         placeSearcher = { query -> searches += query; searchResults },
+        alarmScheduler = { alarmsSet += it },
     )
     private fun settings(): GltSettings = runBlocking { repository.settings.first() }
     private fun offset(lat: Double, lon: Double, prev: Double?, target: Int = 20 * 60) =
@@ -76,6 +78,54 @@ class GltViewModelTest {
         )
         // Offset and place-name updates (which followed the location change) aren't re-sent.
         assertEquals(4, watchSent.size)
+    }
+
+    @Test
+    fun setAlarm_savesTimeAndSwitchesOn() {
+        val vm = newViewModel()
+        assertEquals(false, settings().alarmEnabled)
+        assertEquals(GltSettings.DEFAULT_ALARM_MINUTES, settings().alarmMinutes)
+
+        vm.setAlarm(6 * 60 + 45)
+        assertEquals(6 * 60 + 45, settings().alarmMinutes)
+        assertEquals(true, settings().alarmEnabled)
+
+        vm.setAlarmEnabled(false)
+        assertEquals(false, settings().alarmEnabled)
+        assertEquals(6 * 60 + 45, settings().alarmMinutes) // the time is kept for next time
+    }
+
+    @Test
+    fun setsTheSystemAlarmAtStartAndWhenItsInputsChange() {
+        val vm = newViewModel()
+        assertEquals(true, alarmsSet.isNotEmpty()) // at start, so a lost alarm is always restored
+        assertEquals(settings().offsetMinutes, alarmsSet.last().offsetMinutes)
+
+        alarmsSet.clear()
+        vm.setAlarm(6 * 60)
+        assertEquals(listOf(true to 6 * 60), alarmsSet.map { it.alarmEnabled to it.alarmMinutes })
+
+        // Moving changes the offset, so the ring time: set again with the new location's offset.
+        alarmsSet.clear()
+        vm.setManualLocation(-33.87, 151.21)
+        val last = alarmsSet.last()
+        assertEquals(-33.87, last.latitude, 0.0)
+        assertEquals(settings().offsetMinutes, last.offsetMinutes)
+
+        // Things the alarm doesn't depend on don't re-set it.
+        alarmsSet.clear()
+        vm.setShareOnMap(true)
+        runBlocking { repository.savePlaceName(-33.87, 151.21, "Sydney") }
+        assertEquals(emptyList<GltSettings>(), alarmsSet)
+    }
+
+    @Test
+    fun alarmChangesDontUpdateTheWidget() {
+        val vm = newViewModel()
+        val before = widgetUpdates
+        vm.setAlarm(6 * 60)
+        vm.setAlarmEnabled(false)
+        assertEquals(before, widgetUpdates)
     }
 
     @Test

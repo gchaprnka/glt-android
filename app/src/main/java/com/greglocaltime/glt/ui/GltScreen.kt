@@ -4,7 +4,8 @@ import android.Manifest
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -128,6 +129,17 @@ fun GltScreen(
         onOpenSettings = { showSettings = true },
         onOpenMap = { showMap = true },
         modifier = modifier,
+        alarmBar = {
+            AlarmBar(
+                settings = state.settings,
+                use24Hour = use24Hour,
+                nowMillis = nowMillis,
+                zone = ZoneId.systemDefault(),
+                onSetAlarm = viewModel::setAlarm,
+                onAlarmEnabled = viewModel::setAlarmEnabled,
+                onPermissionsChanged = viewModel::rescheduleAlarm,
+            )
+        },
     )
 
     if (showSettings) {
@@ -168,15 +180,15 @@ fun GltScreen(
  * rather than slate, and everything gets a soft ink shadow. Slate on the light daytime sky
  * (e.g. rgb(100,140,170)) is nearly invisible.
  */
-private val SkyText = TextStyle(
+internal val SkyText = TextStyle(
     fontFamily = FontFamily.Monospace,
     color = Paper,
     shadow = Shadow(color = Ink.copy(alpha = 0.45f), blurRadius = 10f),
 )
-private val Muted = Paper.copy(alpha = 0.75f)
+internal val Muted = Paper.copy(alpha = 0.75f)
 
 /** CSS `.eyebrow` / `.label`: small uppercase monospace with wide tracking. */
-private fun capsStyle(size: TextUnit, tracking: Float) =
+internal fun capsStyle(size: TextUnit, tracking: Float) =
     SkyText.copy(fontSize = size, letterSpacing = tracking.em, color = Muted)
 
 @Composable
@@ -188,6 +200,8 @@ private fun GltContent(
     onOpenSettings: () -> Unit,
     onOpenMap: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The alarm, placed near the bottom above the map button (or after the readings, on short screens). */
+    alarmBar: @Composable () -> Unit = {},
 ) {
     val settings = state.settings
     val offset = state.offsetMinutes
@@ -203,15 +217,27 @@ private fun GltContent(
         if (!state.loaded) return@Box
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            // CSS clamp(3.2rem, 13vw, 8rem). Sized off the width only (not the font scale) so it always fits.
-            // Also capped by height so landscape phones keep the content near the horizon.
+            // Nearly the full width (the web app's clamp(3.2rem, 13vw, 8rem), a little larger). Sized off the
+            // width only (not the font scale) so it always fits; capped by height for landscape phones.
             val clockSize = with(LocalDensity.current) {
-                (maxWidth * 0.13f).coerceIn(51.dp, 128.dp).coerceAtMost(maxHeight * 0.2f).toSp()
+                (maxWidth * 0.15f).coerceIn(51.dp, 128.dp).coerceAtMost(maxHeight * 0.2f).toSp()
             }
-            // Centre the content in the sky above the horizon so the line and sun stay clear of it;
+            // The content sits just above the horizon so the line and sun stay clear of it;
             // on short screens it scrolls past the horizon instead.
             val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
             val aboveHorizon = maxHeight * HORIZON_Y - topInset
+            // Short screens (landscape phones) have no room below the horizon: the buttons scroll with the rest.
+            val buttonsInColumn = maxHeight < 560.dp
+            val buttons = @Composable { modifier: Modifier ->
+                Column(
+                    modifier,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    alarmBar()
+                    MapButton(onOpenMap)
+                }
+            }
             Column(
                 // Not fillMaxSize: its min height would pass through verticalScroll and override heightIn.
                 modifier = Modifier
@@ -220,7 +246,7 @@ private fun GltContent(
                     .safeDrawingPadding()
                     .heightIn(min = aboveHorizon)
                     .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
@@ -245,12 +271,10 @@ private fun GltContent(
                     style = SkyText.copy(fontSize = 15.sp, color = Muted),
                 )
                 LocationLine(settings)
-                // Like the web app, the map link appears once a GPS location is in use.
-                if (settings.locationSource == LocationSource.GPS) MapLink(onOpenMap)
 
                 FlowRow(
-                    modifier = Modifier.padding(top = 26.dp),
-                    horizontalArrangement = Arrangement.spacedBy(35.dp, Alignment.CenterHorizontally),
+                    modifier = Modifier.padding(top = 22.dp),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     SubClock(formatGltTime(nowMillis, 0.0, use24Hour), stringResource(R.string.utc_label))
@@ -261,6 +285,15 @@ private fun GltContent(
                         label = stringResource(R.string.glt_offset_label),
                     )
                 }
+                if (buttonsInColumn) buttons(Modifier.padding(top = 20.dp))
+            }
+            if (!buttonsInColumn) {
+                buttons(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .safeDrawingPadding()
+                        .padding(bottom = 24.dp),
+                )
             }
 
             GearButton(onOpenSettings, Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(8.dp))
@@ -304,7 +337,7 @@ private fun SubClock(clock: ClockText, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         ClockReading(
             clock = clock,
-            timeStyle = SkyText.copy(fontSize = 21.sp),
+            timeStyle = SkyText.copy(fontSize = 20.sp),
             meridiemScale = 0.55f,
         )
         Text(label.uppercase(), style = capsStyle(11.sp, 0.15f))
@@ -314,53 +347,74 @@ private fun SubClock(clock: ClockText, label: String) {
 @Composable
 private fun SubReading(text: String, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(text, style = SkyText.copy(fontSize = 21.sp))
+        Text(text, style = SkyText.copy(fontSize = 20.sp))
         Text(label.uppercase(), style = capsStyle(11.sp, 0.15f))
     }
 }
 
+/**
+ * "Default location · 39.29°N, 76.61°W" in glow, after an icon for where it came from: a slashed arrow
+ * for the default, an arrow for GPS, a pin for a place picked by hand. A known place name replaces the label.
+ */
 @Composable
 private fun LocationLine(settings: GltSettings) {
-    val tag = stringResource(R.string.location_tag, stringResource(settings.locationSource.labelRes()))
-    Text(
-        text = buildAnnotatedString {
-            append("📍 ")
-            val coordinates = formatCoordinates(settings.latitude, settings.longitude)
-            append(
-                settings.displayPlaceName
-                    ?.let { stringResource(R.string.place_and_coordinates, it, coordinates) }
-                    ?: coordinates,
-            )
-            append(" ")
-            withStyle(SpanStyle(color = Glow, fontWeight = FontWeight.SemiBold)) { append(tag) }
-        },
-        style = SkyText.copy(
-            fontSize = 11.5.sp,
-            letterSpacing = 0.03.em,
-            color = Muted,
-            textAlign = TextAlign.Center,
-        ),
-    )
+    val (icon, fallback) = when (settings.locationSource) {
+        LocationSource.DEFAULT -> R.drawable.ic_location_off to R.string.location_default
+        LocationSource.GPS -> R.drawable.ic_location_gps to R.string.location_current
+        LocationSource.MANUAL -> R.drawable.ic_location_pin to R.string.location_chosen
+    }
+    val name = settings.placeName.takeIf { settings.locationSource != LocationSource.DEFAULT }
+        ?: stringResource(fallback)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = Glow, modifier = Modifier.size(15.dp))
+        Text(
+            text = dotted(name, formatCoordinates(settings.latitude, settings.longitude)),
+            style = SkyText.copy(
+                fontSize = 13.sp,
+                letterSpacing = 0.02.em,
+                color = Glow,
+                textAlign = TextAlign.Center,
+            ),
+        )
+    }
 }
 
-/** CSS `#mapLink`: small glow-coloured link to the public map (built in, not the website). */
+/** A translucent ink pill on the sky: the alarm and the map button. */
 @Composable
-private fun MapLink(onClick: () -> Unit) {
-    Text(
-        text = stringResource(R.string.map_link),
-        style = SkyText.copy(
-            fontSize = 11.5.sp,
-            letterSpacing = 0.03.em,
-            color = Glow,
-            textDecoration = TextDecoration.Underline,
-        ),
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .clickable(role = Role.Button, onClick = onClick),
+internal fun SkyPill(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    val shape = RoundedCornerShape(percent = 50)
+    Surface(
+        shape = shape,
+        color = Ink.copy(alpha = 0.35f),
+        contentColor = Paper,
+        modifier = if (onClick == null) modifier else modifier.clip(shape).clickable(role = Role.Button, onClick = onClick),
+        content = content,
     )
 }
 
-/** CSS `#gearBtn`: 34dp translucent ink circle with a hairline border, inside a 48dp touch target. */
+/** Opens the built-in public map. */
+@Composable
+private fun MapButton(onClick: () -> Unit) {
+    SkyPill(onClick = onClick) {
+        Row(
+            modifier = Modifier.padding(horizontal = 26.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_map), contentDescription = null, modifier = Modifier.size(22.dp))
+            Text(stringResource(R.string.map_button), style = SkyText.copy(fontSize = 17.sp, letterSpacing = 0.04.em))
+        }
+    }
+}
+
+/** A 40dp translucent ink circle, inside a 48dp touch target. */
 @Composable
 private fun GearButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     IconButton(onClick = onClick, modifier = modifier) {
@@ -368,24 +422,17 @@ private fun GearButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             shape = CircleShape,
             color = Ink.copy(alpha = 0.45f),
             contentColor = Paper,
-            border = BorderStroke(1.dp, Paper.copy(alpha = 0.18f)),
-            modifier = Modifier.size(34.dp),
+            modifier = Modifier.size(40.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     painterResource(R.drawable.ic_settings),
                     contentDescription = stringResource(R.string.settings_open),
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
     }
-}
-
-private fun LocationSource.labelRes(): Int = when (this) {
-    LocationSource.DEFAULT -> R.string.location_source_default
-    LocationSource.GPS -> R.string.location_source_gps
-    LocationSource.MANUAL -> R.string.location_source_manual
 }
 
 // 2026-01-01T12:00Z; Baltimore offset -113.28 min → GLT 10:06:43. Sunset = +9:53:17, night = +16 h (02:06).
@@ -404,6 +451,17 @@ private fun PreviewAt(nowMillis: Long, offsetMinutes: Double, use24Hour: Boolean
             use24Hour = use24Hour,
             onOpenSettings = {},
             onOpenMap = {},
+            alarmBar = {
+                AlarmBar(
+                    settings = GltSettings(),
+                    use24Hour = use24Hour,
+                    nowMillis = nowMillis,
+                    zone = ZoneId.of("America/New_York"),
+                    onSetAlarm = {},
+                    onAlarmEnabled = {},
+                    onPermissionsChanged = {},
+                )
+            },
         )
     }
 }

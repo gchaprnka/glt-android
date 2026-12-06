@@ -23,8 +23,8 @@ android {
         targetSdk = 37
         // Odd numbers only: the watch app (same applicationId on Play) takes the even ones.
         // See wear/build.gradle.kts. Never reuse or lower one.
-        versionCode = 9
-        versionName = "1.2.2"
+        versionCode = 11
+        versionName = "1.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -75,7 +75,7 @@ dependencies {
     // Wearable Data Layer: sends the sunset target and clock format to the watch app.
     implementation(libs.play.services.wearable)
     implementation(libs.kotlinx.coroutines.play.services)
-    // Built-in public map: OpenStreetMap tiles, as on the website (no API key or account).
+    // Built-in public map: OpenFreeMap vector tiles (no API key or account), labels in the phone's language.
     implementation(libs.maplibre.android)
     testImplementation(libs.junit)
     // Real org.json for unit tests (Android's copy is a stub on the JVM).

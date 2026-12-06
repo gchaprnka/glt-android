@@ -24,6 +24,11 @@ data class GltSettings(
     val shareOnMap: Boolean = false,
     /** When a point was last sent to the public map, for the once-an-hour limit. */
     val lastSharedMillis: Long? = null,
+    /** The daily alarm, in GLT minutes after midnight (rings when the GLT clock reads it). */
+    val alarmMinutes: Int = DEFAULT_ALARM_MINUTES,
+    val alarmEnabled: Boolean = false,
+    /** When the alarm last rang, so a repeated reading around UTC midnight can't ring it twice. */
+    val alarmLastRungMillis: Long? = null,
 ) {
     /** Place name to show; the default location has a fixed one, like the web app. */
     val displayPlaceName: String?
@@ -34,6 +39,7 @@ data class GltSettings(
         const val DEFAULT_LONGITUDE = -76.61
         const val DEFAULT_PLACE_NAME = "Baltimore, MD"
         const val MINUTES_PER_DAY = 24 * 60
+        const val DEFAULT_ALARM_MINUTES = 7 * 60
 
         fun isValidLatitude(value: Double) = value in -90.0..90.0
         fun isValidLongitude(value: Double) = value in -180.0..180.0

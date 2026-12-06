@@ -16,8 +16,8 @@ import com.greglocaltime.glt.core.SkyState
 import com.greglocaltime.glt.ui.theme.Glow
 import com.greglocaltime.glt.ui.theme.Paper
 
-/** Vertical position of the horizon line and the sun, as a fraction of the height (web: `top:62%`). */
-internal const val HORIZON_Y = 0.62f
+/** Vertical position of the horizon line and the sun, as a fraction of the height (web: `top:62%`; lower here, with the clock just above it). */
+internal const val HORIZON_Y = 0.66f
 
 /**
  * The web app's `#sky`: a two-colour gradient, a faint horizon line, and a glowing sun dot that

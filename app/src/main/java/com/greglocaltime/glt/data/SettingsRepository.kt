@@ -25,7 +25,7 @@ import java.io.IOException
  * Two files so Android backup can include preferences but not location (see res/xml backup rules):
  * - [LOCATION_STORE_NAME]: coordinates and everything derived from them (offset, place name,
  *   last map share). Excluded from backup; a new phone re-detects its location.
- * - [PREFS_STORE_NAME]: target sunset, clock format, map-sharing opt-in. Backed up.
+ * - [PREFS_STORE_NAME]: target sunset, clock format, map-sharing opt-in, alarm. Backed up.
  */
 private const val LOCATION_STORE_NAME = "glt_location"
 private const val PREFS_STORE_NAME = "glt_prefs"
@@ -101,6 +101,23 @@ class SettingsRepository(
         prefs.edit { it[SHARE_ON_MAP] = share }
     }
 
+    /** Sets the alarm time and switches it on. */
+    suspend fun setAlarm(minutes: Int) {
+        require(minutes in 0 until GltSettings.MINUTES_PER_DAY) { "Alarm out of range: $minutes" }
+        prefs.edit {
+            it[ALARM_MINUTES] = minutes
+            it[ALARM_ENABLED] = true
+        }
+    }
+
+    suspend fun setAlarmEnabled(enabled: Boolean) {
+        prefs.edit { it[ALARM_ENABLED] = enabled }
+    }
+
+    suspend fun setAlarmLastRungMillis(millis: Long) {
+        prefs.edit { it[ALARM_LAST_RUNG] = millis }
+    }
+
     suspend fun setLastSharedMillis(millis: Long) {
         location.edit { it[LAST_SHARED] = millis }
     }
@@ -174,6 +191,9 @@ class SettingsRepository(
             },
             shareOnMap = pref[SHARE_ON_MAP] ?: false,
             lastSharedMillis = loc[LAST_SHARED],
+            alarmMinutes = pref[ALARM_MINUTES] ?: defaults.alarmMinutes,
+            alarmEnabled = pref[ALARM_ENABLED] ?: defaults.alarmEnabled,
+            alarmLastRungMillis = pref[ALARM_LAST_RUNG],
         )
     }
 
@@ -195,6 +215,9 @@ class SettingsRepository(
         private val TARGET = intPreferencesKey("target_sunset_minutes")
         private val CLOCK_24H = booleanPreferencesKey("use_24_hour_clock")
         private val SHARE_ON_MAP = booleanPreferencesKey("share_on_map")
+        private val ALARM_MINUTES = intPreferencesKey("alarm_minutes")
+        private val ALARM_ENABLED = booleanPreferencesKey("alarm_enabled")
+        private val ALARM_LAST_RUNG = longPreferencesKey("alarm_last_rung_millis")
 
         fun create(context: Context): SettingsRepository {
             val app = context.applicationContext

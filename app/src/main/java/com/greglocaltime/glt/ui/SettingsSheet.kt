@@ -276,26 +276,45 @@ private fun SunsetTargetRow(
         }
     }
     if (showPicker) {
-        val pickerState = rememberTimePickerState(
-            initialHour = targetMinutes / 60,
-            initialMinute = targetMinutes % 60,
-            is24Hour = use24Hour,
+        MinutesPickerDialog(
+            title = stringResource(R.string.sunset_target),
+            initialMinutes = targetMinutes,
+            use24Hour = use24Hour,
+            onPicked = onTargetSunsetMinutes,
+            onDismiss = { showPicker = false },
         )
-        TimePickerDialog(
-            onDismissRequest = { showPicker = false },
-            title = { Text(stringResource(R.string.sunset_target)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showPicker = false
-                    onTargetSunsetMinutes(pickerState.hour * 60 + pickerState.minute)
-                }) { Text(stringResource(R.string.ok)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPicker = false }) { Text(stringResource(R.string.cancel)) }
-            },
-        ) {
-            TimePicker(state = pickerState)
-        }
+    }
+}
+
+/** A time picker dialog in minutes after midnight (the sunset target, the alarm). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MinutesPickerDialog(
+    title: String,
+    initialMinutes: Int,
+    use24Hour: Boolean,
+    onPicked: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val pickerState = rememberTimePickerState(
+        initialHour = initialMinutes / 60,
+        initialMinute = initialMinutes % 60,
+        is24Hour = use24Hour,
+    )
+    TimePickerDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                onPicked(pickerState.hour * 60 + pickerState.minute)
+            }) { Text(stringResource(R.string.ok)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    ) {
+        TimePicker(state = pickerState)
     }
 }
 

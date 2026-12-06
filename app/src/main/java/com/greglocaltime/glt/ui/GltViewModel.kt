@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.greglocaltime.glt.alarm.GltAlarm
 import com.greglocaltime.glt.core.GltCalculator
 import com.greglocaltime.glt.core.SyncedSettings
 import com.greglocaltime.glt.data.GltSettings
@@ -73,6 +74,8 @@ class GltViewModel(
     private val watchPublisher: WatchSettingsPublisher = WatchSettingsPublisher {},
     /** Finds places by name, for picking a location without typing coordinates. */
     private val placeSearcher: PlaceSearch = PlaceSearch { null },
+    /** Sets (or cancels) the system alarm for these settings. */
+    private val alarmScheduler: (GltSettings) -> Unit = {},
 ) : ViewModel() {
 
     private val locationStatus = MutableStateFlow(LocationStatus.IDLE)
@@ -96,7 +99,12 @@ class GltViewModel(
         // Keep home-screen widgets in step with the app (skip the first value: nothing changed yet).
         viewModelScope.launch {
             repository.settings
-                .map { it.copy(lastSharedMillis = null, shareOnMap = false, locationFixMillis = null) }
+                .map {
+                    it.copy(
+                        lastSharedMillis = null, shareOnMap = false, locationFixMillis = null,
+                        alarmMinutes = 0, alarmEnabled = false, alarmLastRungMillis = null,
+                    )
+                }
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { onDisplayedSettingsChanged() }
@@ -107,6 +115,13 @@ class GltViewModel(
                 .map { it.toSyncedSettings() }
                 .distinctUntilChanged()
                 .collect { watchPublisher.publish(it) }
+        }
+        // Keep the system alarm in step with the alarm, location, target and offset (and set it at start).
+        viewModelScope.launch {
+            repository.settings
+                .map { it.copy(placeName = null, lastSharedMillis = null, shareOnMap = false, locationFixMillis = null) }
+                .distinctUntilChanged()
+                .collect { alarmScheduler(it) }
         }
         // Look up a place name for each new GPS/manual location (once per location per session).
         viewModelScope.launch {
@@ -231,6 +246,21 @@ class GltViewModel(
         viewModelScope.launch { repository.setTargetSunsetMinutes(minutes) }
     }
 
+    /** Sets the alarm time (GLT minutes after midnight) and switches it on. */
+    fun setAlarm(minutes: Int) {
+        require(minutes in 0 until GltSettings.MINUTES_PER_DAY)
+        viewModelScope.launch { repository.setAlarm(minutes) }
+    }
+
+    fun setAlarmEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setAlarmEnabled(enabled) }
+    }
+
+    /** Sets the system alarm again, e.g. after "Alarms & reminders" was granted (exact instead of possibly late). */
+    fun rescheduleAlarm() {
+        viewModelScope.launch { alarmScheduler(repository.settings.first()) }
+    }
+
     fun setUse24HourClock(use24Hour: Boolean) {
         viewModelScope.launch { repository.setUse24HourClock(use24Hour) }
     }
@@ -259,6 +289,7 @@ class GltViewModel(
                     mapUploader = FirestoreMapPointUploader(),
                     onDisplayedSettingsChanged = { GltWidget.requestUpdate(app) },
                     watchPublisher = DataLayerWatchSettingsPublisher(app),
+                    alarmScheduler = { GltAlarm.schedule(app, it) },
                 )
             }
         }

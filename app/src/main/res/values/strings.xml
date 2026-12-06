@@ -5,10 +5,10 @@
     <string name="glt_offset_label">GLT offset</string>
     <string name="glt_offset_value">%1$+.2fh</string>
     <string name="offset_placeholder">--</string>
-    <string name="location_source_default">default</string>
-    <string name="location_source_gps">GPS</string>
-    <string name="location_source_manual">manual</string>
-    <string name="location_tag">(%1$s)</string>
+    <!-- The location line, before the coordinates, when there's no place name. -->
+    <string name="location_default">Default location</string>
+    <string name="location_current">Current location</string>
+    <string name="location_chosen">Chosen location</string>
     <!-- Labels with a middle dot ("Greg Local Time · right now") are joined in code with dotted():
          Play's generated translations turned the dot into "&#183;" and kept serving that cached text.
          Keep the dot out of these strings, and give a string a new name if Play ever mangles it again. -->
@@ -40,7 +40,7 @@
     <string name="clock_12_hour">12-hour</string>
     <string name="clock_24_hour">24-hour</string>
     <string name="place_and_coordinates">%1$s — %2$s</string>
-    <string name="map_link">see where GLT is being used →</string>
+    <string name="map_button">See where GLT is used</string>
     <string name="public_map">Public map</string>
     <string name="share_on_map">Add me to the public map</string>
     <string name="share_on_map_details">Adds an anonymous point, rounded to about 11 km, at most once an hour, from GPS locations only. Manually entered locations are never sent. Anyone can see the map.</string>
@@ -71,6 +71,26 @@
     <string name="widget_preview_eyebrow">SUNSET 8:00 PM</string>
     <string name="widget_preview_time">8:00</string>
     <string name="widget_preview_meridiem">PM</string>
+    <!-- Alarm: one daily alarm set in GLT, on the main screen. -->
+    <string name="alarm_label">Alarm</string>
+    <string name="alarm_set_time">Alarm time (GLT)</string>
+    <!-- %1$s is the alarm time, e.g. "7:00 AM". -->
+    <string name="alarm_time_glt">%1$s GLT</string>
+    <!-- %1$s is the local time it rings, %2$s the time zone's city, e.g. "New York". -->
+    <string name="alarm_rings_today">Rings today at %1$s, %2$s time</string>
+    <string name="alarm_rings_tomorrow">Rings tomorrow at %1$s, %2$s time</string>
+    <!-- %1$s is a weekday, e.g. "Wednesday". -->
+    <string name="alarm_rings_on_day">Rings %1$s at %2$s, %3$s time</string>
+    <string name="alarm_needs_notifications">Notifications are off, so the alarm can’t ring. Tap to allow.</string>
+    <string name="alarm_needs_exact">The alarm could ring up to an hour late. Tap to allow Alarms &amp; reminders.</string>
+    <string name="alarm_needs_full_screen">Tap to let the alarm show on the lock screen.</string>
+    <string name="alarm_channel_name">Alarm</string>
+    <string name="alarm_channel_description">Rings the GLT alarm.</string>
+    <string name="alarm_notification_title">GLT alarm</string>
+    <string name="alarm_screen_eyebrow">GLT alarm</string>
+    <string name="alarm_snooze">Snooze</string>
+    <string name="alarm_snooze_minutes">Snooze %1$d min</string>
+    <string name="alarm_dismiss">Dismiss</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
 </resources>

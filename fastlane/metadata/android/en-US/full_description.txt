@@ -1,0 +1,18 @@
+Greg Local Time (GLT) is a clock where sunset always happens at the same time: 8:00 PM by default. Each day it works out the offset from your location's sunset, so evenings feel the same in June and in December, in Oslo or in Sydney.
+
+<b>Features</b>
+<ul>
+<li>The GLT clock over a sky that follows the sun, with UTC, your local time and today's GLT offset</li>
+<li>Location from GPS (city-level accuracy is enough), a place picked by name, or typed coordinates</li>
+<li>Choose your own sunset time and a 12- or 24-hour clock</li>
+<li>A daily alarm set in GLT: it rings when the GLT clock reads the alarm time, so its real time drifts with the sunset</li>
+<li>Home-screen widgets</li>
+<li>An optional public map of where GLT is used</li>
+</ul>
+
+<b>Privacy</b>
+Your location stays on your phone; place names and place search use your phone's built-in geocoder, if it has one. The public map is off unless you turn on "Add me to the public map"; then the app sends an anonymous point rounded to about 11 km, at most once an hour, from GPS locations only. Viewing the map downloads map data from OpenFreeMap and the shared points from the map's database (Google Cloud Firestore).
+
+This F-Droid version has no proprietary libraries. The Wear OS companion app, which needs Google Play services, is only available in the Google Play version.
+
+Privacy policy: https://greglocaltime.com/privacy.html

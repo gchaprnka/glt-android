@@ -21,8 +21,8 @@ import com.greglocaltime.glt.location.PlaceNamer
 import com.greglocaltime.glt.map.FirestoreMapPointUploader
 import com.greglocaltime.glt.map.MapPointUploader
 import com.greglocaltime.glt.map.PublicMap
-import com.greglocaltime.glt.watch.DataLayerWatchSettingsPublisher
 import com.greglocaltime.glt.watch.WatchSettingsPublisher
+import com.greglocaltime.glt.watch.watchSettingsPublisher
 import com.greglocaltime.glt.widget.GltWidget
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -288,7 +288,7 @@ class GltViewModel(
                     placeSearcher = GeocoderPlaceSearch(app),
                     mapUploader = FirestoreMapPointUploader(),
                     onDisplayedSettingsChanged = { GltWidget.requestUpdate(app) },
-                    watchPublisher = DataLayerWatchSettingsPublisher(app),
+                    watchPublisher = watchSettingsPublisher(app),
                     alarmScheduler = { GltAlarm.schedule(app, it) },
                 )
             }

@@ -1,0 +1,38 @@
+# Draft F-Droid metadata. To submit: copy to metadata/com.greglocaltime.glt.fdroid.yml in a fork of
+# https://gitlab.com/fdroid/fdroiddata and open a merge request (see fdroid/README.md).
+Categories:
+  - Time
+License: GPL-3.0-only
+AuthorName: Greg Chaprnka
+WebSite: https://greglocaltime.com
+SourceCode: https://github.com/gchaprnka/glt-android
+IssueTracker: https://github.com/gchaprnka/glt-android/issues
+
+AutoName: Greg Local Time
+
+AntiFeatures:
+  NonFreeNet:
+    en-US: The optional public map stores and loads its anonymous points from Google Cloud Firestore.
+
+RepoType: git
+Repo: https://github.com/gchaprnka/glt-android.git
+
+Builds:
+  - versionName: '1.3'
+    versionCode: 11
+    commit: v1.3
+    subdir: app
+    gradle:
+      - fdroid
+    rm:
+      - wear
+    prebuild:
+      # The Wear OS module and the Play flavor's Google Play services dependencies aren't built.
+      - sed -i -e '/:wear/d' ../settings.gradle.kts
+      - sed -i -e '/play-services/d' ../gradle/libs.versions.toml
+      - sed -i -e '/playImplementation/d' build.gradle.kts
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9.]+$
+CurrentVersion: '1.3'
+CurrentVersionCode: 11

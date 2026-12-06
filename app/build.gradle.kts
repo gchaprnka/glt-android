@@ -29,6 +29,28 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Two distributions from one codebase:
+    // - play: what's on Google Play, including watch sync (Wear OS Data Layer, Google Play services).
+    // - fdroid: no proprietary libraries, so no watch sync; its own package name, so it installs alongside
+    //   the Play app instead of clashing with it (F-Droid signs with its own key).
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("play") {
+            dimension = "distribution"
+        }
+        create("fdroid") {
+            dimension = "distribution"
+            applicationIdSuffix = ".fdroid"
+        }
+    }
+
+    // The dependency report is encrypted with a Google key; F-Droid and IzzyOnDroid reject APKs that
+    // contain it. Play reads it from the bundle, so it stays there.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = true
+    }
+
     signingConfigs {
         if (!uploadKeystore.isEmpty) {
             create("upload") {
@@ -72,9 +94,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.datastore.preferences)
-    // Wearable Data Layer: sends the sunset target and clock format to the watch app.
-    implementation(libs.play.services.wearable)
-    implementation(libs.kotlinx.coroutines.play.services)
+    // Wearable Data Layer: sends the sunset target and clock format to the watch app. Play build only.
+    "playImplementation"(libs.play.services.wearable)
+    "playImplementation"(libs.kotlinx.coroutines.play.services)
     // Built-in public map: OpenFreeMap vector tiles (no API key or account), labels in the phone's language.
     implementation(libs.maplibre.android)
     testImplementation(libs.junit)

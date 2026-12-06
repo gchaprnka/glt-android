@@ -1,0 +1,2 @@
+New: a daily alarm set in Greg Local Time.
+Refreshed main screen.
